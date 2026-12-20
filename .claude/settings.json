@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose ps:*)",
+      "Bash(docker compose logs:*)",
+      "Bash(docker compose config:*)",
+      "Bash(docker compose exec backend pytest:*)",
+      "Bash(docker compose exec backend python manage.py:*)",
+      "Bash(npm run:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/node_modules/**)",
+      "Read(**/.venv/**)",
+      "Read(**/staticfiles/**)",
+      "Read(**/dist/**)",
+      "Read(**/__pycache__/**)",
+      "Read(**/package-lock.json)",
+      "Read(./certbot/**)"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+!.env.example
+certbot/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+backend/staticfiles/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Claude local-only
+.claude/settings.local.json
