@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../AuthContext'
+import Inventory from './Inventory'
 import Research from './Research'
 
 export default function Home() {
@@ -25,7 +26,7 @@ export default function Home() {
           Log out
         </button>
       </header>
-      <p className="mb-6 text-slate-600">Signed in as {email}. Inventory and Market pages are coming next.</p>
+      <p className="mb-6 text-slate-600">Signed in as {email}. The Market search page is coming next.</p>
       <form onSubmit={save} className="mb-10 flex gap-2">
         <input
           type="email"
@@ -39,6 +40,9 @@ export default function Home() {
       </form>
       {msg && <p className="-mt-8 mb-10 text-sm text-slate-600">{msg}</p>}
       <Research />
+      <div className="mt-12">
+        <Inventory />
+      </div>
     </div>
   )
 }

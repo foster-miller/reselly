@@ -1,0 +1,45 @@
+from rest_framework.serializers import ModelSerializer, SerializerMethodField, ValidationError
+from .models import InventoryItem
+
+
+class InventoryItemSerializer(ModelSerializer):
+  actual_profit = SerializerMethodField()
+
+  class Meta:
+    model = InventoryItem
+    fields = [
+      'id', 'product_name', 'category', 'purchase_price', 'date_purchased',
+      'status', 'sale_price', 'actual_profit'
+    ]
+    read_only_fields = ['id', 'actual_profit']
+
+  def get_actual_profit(self, obj):
+    # Simple sale - purchase; fees and shipping are handled by market_app's profit calculator
+
+    if obj.status == 'sold' and obj.sale_price is not None:
+      return str(obj.sale_price - obj.purchase_price)
+    return None
+
+  def validate_purchase_price(self, value):
+    if value < 0:
+      raise ValidationError('Price cannot be negative.')
+    return value
+
+  def validate_sale_price(self, value):
+    if value is not None and value < 0:
+      raise ValidationError('Price cannot be negative.')
+    return value
+
+  def validate(self, data):
+    # On partial updates fall back to the stored values
+    status = data.get('status', getattr(self.instance, 'status', 'available'))
+    sale_price = data.get('sale_price', getattr(self.instance, 'sale_price', None))
+    if status == 'sold' and sale_price is None:
+      raise ValidationError({'sale_price': 'Sale price is required when status is sold.'})
+    if status == 'available':
+      # Explicitly sending a price for an unsold item is a client mistake: reject it.
+      # Just switching back to available (no price sent) clears the old sale price.
+      if data.get('sale_price') is not None:
+        raise ValidationError({'sale_price': 'Sale price must be empty when status is available.'})
+      data['sale_price'] = None
+    return data

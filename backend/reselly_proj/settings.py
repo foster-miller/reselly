@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'user_app',
     'research_app',
+    'inventory_app',
 ]
 
 MIDDLEWARE = [

@@ -18,3 +18,10 @@ RESEARCH = {
     "target_purchase_price": "150.00",
     "expected_resale_price": "210.00",
 }
+
+INVENTORY = {
+    "product_name": "Nintendo Switch",
+    "category": "Video Games",
+    "purchase_price": "150.00",
+    "date_purchased": "2026-12-01",
+}
