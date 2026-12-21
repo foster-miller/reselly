@@ -1,0 +1,7 @@
+import client from './client'
+
+export const searchMarket = (q) => client.get('/market/search/', { params: { q } }).then((r) => r.data)
+
+export const lookupUpc = (upc) => client.get(`/market/upc/${upc}/`).then((r) => r.data)
+
+export const calculateProfit = (params) => client.get('/market/profit/', { params }).then((r) => r.data)

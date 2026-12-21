@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     'user_app',
     'research_app',
     'inventory_app',
+    'market_app',
 ]
 
 MIDDLEWARE = [
@@ -88,7 +89,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-REST_FRAMEWORK = {}
+REST_FRAMEWORK = {
+    'DEFAULT_THROTTLE_RATES': {'user': '120/min'},
+}
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
@@ -109,6 +112,11 @@ SOLDCOMPS_API_KEY = os.environ.get("SOLDCOMPS_API_KEY", "")
 EBAY_CLIENT_ID = os.environ.get("EBAY_CLIENT_ID", "")
 EBAY_CLIENT_SECRET = os.environ.get("EBAY_CLIENT_SECRET", "")
 UPCITEMDB_API_KEY = os.environ.get("UPCITEMDB_API_KEY", "")
+EBAY_API_BASE = os.environ.get("EBAY_API_BASE", "https://api.ebay.com")
+# `or` so an empty SOLDCOMPS_API_BASE= line in .env still falls back to the default
+SOLDCOMPS_API_BASE = os.environ.get("SOLDCOMPS_API_BASE") or "https://api.sold-comps.com"
+# True = return deterministic fake listings (no keys needed). Must be False in production.
+MARKET_USE_MOCKS = os.environ.get("MARKET_USE_MOCKS", "False").lower() == "true"
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

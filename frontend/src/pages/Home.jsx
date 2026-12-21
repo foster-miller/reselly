@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useAuth } from '../AuthContext'
 import Inventory from './Inventory'
+import Market from './Market'
 import Research from './Research'
 
 export default function Home() {
   const { email, logout, updateEmail } = useAuth()
   const [newEmail, setNewEmail] = useState(email || '')
   const [msg, setMsg] = useState('')
+  const [researchKey, setResearchKey] = useState(0) // bump to reload Research after saving from Market
 
   const save = async (e) => {
     e.preventDefault()
@@ -26,7 +28,7 @@ export default function Home() {
           Log out
         </button>
       </header>
-      <p className="mb-6 text-slate-600">Signed in as {email}. The Market search page is coming next.</p>
+      <p className="mb-6 text-slate-600">Signed in as {email}.</p>
       <form onSubmit={save} className="mb-10 flex gap-2">
         <input
           type="email"
@@ -39,7 +41,10 @@ export default function Home() {
         </button>
       </form>
       {msg && <p className="-mt-8 mb-10 text-sm text-slate-600">{msg}</p>}
-      <Research />
+      <Market onSaved={() => setResearchKey((k) => k + 1)} />
+      <div className="mt-12">
+        <Research key={researchKey} />
+      </div>
       <div className="mt-12">
         <Inventory />
       </div>
