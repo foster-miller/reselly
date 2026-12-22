@@ -9,7 +9,7 @@ class InventoryItemSerializer(ModelSerializer):
   class Meta:
     model = InventoryItem
     fields = [
-      'id', 'product_name', 'category', 'quantity', 'purchase_price', 'date_purchased',
+      'id', 'product_name', 'details', 'category', 'quantity', 'purchase_price', 'date_purchased',
       'source', 'source_url', 'source_address', 'status', 'sale_price', 'actual_profit'
     ]
     read_only_fields = ['id', 'actual_profit']

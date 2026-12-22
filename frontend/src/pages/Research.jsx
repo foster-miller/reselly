@@ -38,6 +38,7 @@ function useFormState(initial) {
 function ResearchForm({ item, onSaved, onCancel }) {
   const [values, onChange] = useFormState({
     product_name: item?.product_name ?? '',
+    details: item?.details ?? '',
     category: item?.category ?? '',
     condition: item?.condition ?? 'used',
     quantity: item?.quantity ?? 1,
@@ -74,6 +75,7 @@ function ResearchForm({ item, onSaved, onCancel }) {
   return (
     <form onSubmit={submit} className="grid gap-4">
       <Input label="Product name" required maxLength={200} value={values.product_name} onChange={onChange('product_name')} error={errors.product_name} />
+      <Input label="Details (optional)" maxLength={200} placeholder="Edition, model, color, size" value={values.details} onChange={onChange('details')} error={errors.details} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input label="Category" required maxLength={100} value={values.category} onChange={onChange('category')} error={errors.category} />
         <Select label="Condition" value={values.condition} onChange={onChange('condition')} error={errors.condition}>
@@ -158,6 +160,7 @@ function ResearchCard({ item, onBuy, onCheck, onEdit, onDelete }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="break-words text-lg font-semibold">{item.product_name}</h2>
+          {item.details && <p className="break-words text-sm text-muted">{item.details}</p>}
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>{item.category}</span>
             <Badge>{CONDITION_LABEL[item.condition] ?? item.condition}</Badge>
@@ -329,6 +332,7 @@ export default function Research() {
         open={Boolean(checking)}
         onClose={() => setChecking(null)}
         name={checking?.product_name}
+        details={checking?.details}
         unitCost={checking?.target_purchase_price}
         quantity={checking?.quantity}
       />

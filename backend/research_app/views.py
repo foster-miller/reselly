@@ -12,7 +12,7 @@ from .models import SavedResearch
 from .serializers import SavedResearchSerializer
 
 ORDERING_FIELDS = [
-  'id', 'product_name', 'category', 'quantity', 'source', 'target_purchase_price',
+  'id', 'product_name', 'details', 'category', 'quantity', 'source', 'target_purchase_price',
   'expected_resale_price', 'estimated_profit', 'date_researched'
 ]
 
@@ -81,6 +81,7 @@ class BuyResearch(APIView):
     serializer = InventoryItemSerializer(data={
       'product_name': research.product_name,
       'category': research.category,
+      'details': research.details,
       'quantity': body.get('quantity', research.quantity),
       'purchase_price': body.get('purchase_price', research.target_purchase_price),
       'date_purchased': body.get('date_purchased', timezone.localdate()),

@@ -15,7 +15,7 @@ def search_and_order(queryset, params, allowed_ordering):
   if len(search) > MAX_SEARCH_LENGTH:
     return None, Response({'search': [f'Must be at most {MAX_SEARCH_LENGTH} characters.']}, status=s.HTTP_400_BAD_REQUEST)
   if search:
-    queryset = queryset.filter(Q(product_name__icontains=search) | Q(source__icontains=search))
+    queryset = queryset.filter(Q(product_name__icontains=search) | Q(details__icontains=search) | Q(source__icontains=search))
   ordering = params.get('ordering')
   if ordering:
     if ordering.removeprefix('-') not in allowed_ordering:

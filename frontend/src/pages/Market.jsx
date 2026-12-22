@@ -1,151 +1,424 @@
-import { useState } from 'react'
-import { calculateProfit, lookupUpc, searchMarket } from '../api/market'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ClipboardPlus, Calculator, ScanBarcode, Search } from 'lucide-react'
+import { calculateProfit, clearHistory, deleteHistoryEntry, listHistory, lookupUpc, marketStatus, searchMarket } from '../api/market'
 import { createResearch } from '../api/research'
+import BarcodeScanner from '../components/BarcodeScanner'
+import { CompList, ResetFilters, UsedCount, WordFilters } from '../components/CompFilters'
+import { Input, MoneyInput, Select } from '../components/Field'
+import HistoryChips from '../components/HistoryChips'
+import { Modal } from '../components/Modal'
+import SourceFields from '../components/SourceFields'
+import { useToast } from '../components/Toast'
+import { Badge, Button, Card, EmptyState, ErrorNotice, PageHeader, Skeleton } from '../components/ui'
+import { cleanBarcode } from '../lib/barcode'
+import { apiError, fieldErrors, money } from '../lib/format'
+import { NO_FILTERS, applyFilters, suggestedRange } from '../lib/prices'
 
-const input = 'rounded-xl border border-line bg-surface text-ink min-h-11 px-3 py-2'
-const money = (n) => (n == null ? '—' : `$${Number(n).toFixed(2)}`)
+const CONDITIONS = [
+  ['new', 'New'],
+  ['like_new', 'Like new'],
+  ['used', 'Used'],
+  ['for_parts', 'For parts'],
+]
+const SOURCE_EMPTY = { source: '', source_url: '', source_address: '' }
 
-function Stats({ title, section }) {
-  if (!section) return <p className="text-sm text-muted">{title}: unavailable</p>
+function useFormState(initial) {
+  const [values, setValues] = useState(initial)
+  const onChange = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }))
+  return [values, onChange]
+}
+
+function StatLine({ title, section }) {
+  if (!section) return <p className="text-sm text-muted">{title}: unavailable right now</p>
   const { stats } = section
+  if (!stats.count) return <p className="text-sm text-muted">{title}: no listings used</p>
   return (
-    <div>
-      <h3 className="font-semibold">{title} ({stats.count})</h3>
-      <p className="text-sm text-muted">
-        avg {money(stats.average)} · median {money(stats.median)} · low {money(stats.min)} · high {money(stats.max)}
-      </p>
-    </div>
+    <p className="text-sm text-muted">
+      <span className="font-semibold text-ink">{title}</span> · median {money(stats.median)} · average {money(stats.average)} · {money(stats.min)} to {money(stats.max)}
+    </p>
   )
 }
 
-function Listings({ items }) {
+// Profit drawer: per-unit economics for the suggested resale price, then the whole lot
+function ProfitSheet({ open, onClose, resale, setResale, purchase, setPurchase, shipping, setShipping, quantity, setQuantity, onSave }) {
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const calculate = async (e) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      setResult(await calculateProfit({ purchase_price: purchase, expected_resale_price: resale, shipping: shipping || 0 }))
+    } catch (err) {
+      setResult(null)
+      setError(apiError(err, 'Could not calculate profit'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const each = result ? Number(result.estimated_profit) : null
   return (
-    <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-sm">
-      {items.map((l, i) => (
-        <li key={i} className="flex justify-between gap-2 border-b border-line py-1">
-          <a href={l.url} target="_blank" rel="noreferrer" className="truncate text-primary hover:underline">{l.title}</a>
-          <span className="shrink-0 font-medium">{money(l.price)}{l.sold_date ? ` · ${l.sold_date}` : ''}</span>
-        </li>
-      ))}
-    </ul>
+    <Modal open={open} onClose={onClose} title="Estimate profit">
+      <form onSubmit={calculate} className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <MoneyInput label="Resale price (each)" required value={resale} onChange={(e) => setResale(e.target.value)} />
+          <MoneyInput label="Purchase price (each)" required value={purchase} onChange={(e) => setPurchase(e.target.value)} />
+          <MoneyInput label="Shipping (each)" value={shipping} onChange={(e) => setShipping(e.target.value)} />
+          <Input label="Quantity" type="number" inputMode="numeric" min="1" max="10000" step="1" required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        </div>
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <Button type="submit" loading={loading}>
+          Calculate
+        </Button>
+      </form>
+      {result && (
+        <div className="mt-4 rounded-2xl bg-surface-2 p-4" aria-live="polite">
+          <p className="text-sm text-muted">Marketplace fees (about {(Number(result.fee_rate) * 100).toFixed(2)}%): {money(result.fees)} each</p>
+          <p className="mt-1 text-lg font-bold">
+            Profit each: <span className={each >= 0 ? 'text-profit' : 'text-loss'}>{money(each)}</span>
+            {result.roi_percent && <span className="text-sm font-normal text-muted"> · ROI {result.roi_percent}%</span>}
+          </p>
+          {Number(quantity) > 1 && (
+            <p className="mt-1 text-sm">
+              All {quantity}: <span className={`font-semibold ${each >= 0 ? 'text-profit' : 'text-loss'}`}>{money(each * Number(quantity))}</span>
+            </p>
+          )}
+        </div>
+      )}
+      <Button variant="secondary" className="mt-4 w-full" onClick={onSave}>
+        Save to research
+      </Button>
+    </Modal>
+  )
+}
+
+// Save the searched product to Research with everything the Research page asks for
+function SaveSheet({ open, onClose, initial, onSaved }) {
+  const [values, onChange] = useFormState(initial)
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    setErrors({})
+    setFormError('')
+    try {
+      await createResearch({ ...values, quantity: Number(values.quantity) })
+      onSaved()
+    } catch (err) {
+      const fields = fieldErrors(err)
+      setErrors(fields)
+      if (!Object.keys(fields).length) setFormError(apiError(err, 'Could not save'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Save to research">
+      <form onSubmit={submit} className="grid gap-4">
+        <Input label="Product name" required maxLength={200} value={values.product_name} onChange={onChange('product_name')} error={errors.product_name} />
+        <Input label="Details (optional)" maxLength={200} placeholder="Edition, model, color, size" value={values.details} onChange={onChange('details')} error={errors.details} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label="Category" required maxLength={100} value={values.category} onChange={onChange('category')} error={errors.category} />
+          <Select label="Condition" value={values.condition} onChange={onChange('condition')} error={errors.condition}>
+            {CONDITIONS.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Input label="Quantity" type="number" inputMode="numeric" min="1" max="10000" step="1" required value={values.quantity} onChange={onChange('quantity')} error={errors.quantity} />
+          <MoneyInput label="Buy price (each)" required value={values.target_purchase_price} onChange={onChange('target_purchase_price')} error={errors.target_purchase_price} />
+          <MoneyInput label="Resale price (each)" required value={values.expected_resale_price} onChange={onChange('expected_resale_price')} error={errors.expected_resale_price} />
+        </div>
+        <SourceFields values={values} onChange={onChange} errors={errors} />
+        {formError && <ErrorNotice>{formError}</ErrorNotice>}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving}>
+            Save research
+          </Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
 export default function Market({ onSaved }) {
-  const [query, setQuery] = useState('')
-  const [upc, setUpc] = useState('')
-  const [result, setResult] = useState(null)
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [details, setDetails] = useState('')
+  const [barcode, setBarcode] = useState('')
+  const [searched, setSearched] = useState({ name: '', details: '' })
+  const [raw, setRaw] = useState(null)
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const [tab, setTab] = useState('sold')
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [sample, setSample] = useState(false)
+  const [history, setHistory] = useState([])
+  const [scanning, setScanning] = useState(false)
+  const [profitOpen, setProfitOpen] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [saveKey, setSaveKey] = useState(0) // remounts the sheet so each open starts from fresh values
   const [purchase, setPurchase] = useState('')
   const [shipping, setShipping] = useState('0')
-  const [profit, setProfit] = useState(null)
-  const [msg, setMsg] = useState('')
+  const [quantity, setQuantity] = useState(1)
+  const [resale, setResale] = useState('')
 
-  const fail = (err, fallback) =>
-    setError(err.response?.data?.detail
-      ? JSON.stringify(err.response.data.detail)
-      : Object.values(err.response?.data || {}).flat().join(' ') || fallback)
+  const refreshHistory = useCallback(() => listHistory().then(setHistory).catch(() => {}), [])
 
-  const search = async (e) => {
+  useEffect(() => {
+    refreshHistory()
+    marketStatus().then((s) => setSample(Boolean(s?.mock))).catch(() => {})
+  }, [refreshHistory])
+
+  const result = useMemo(() => applyFilters(raw, filters), [raw, filters])
+  const range = suggestedRange(result)
+
+  const runSearch = async (productName, productDetails = '') => {
+    const query = [productName, productDetails].filter(Boolean).join(' ')
+    if (!query) return
+    setError('')
+    setLoading(true)
+    try {
+      const data = await searchMarket(query)
+      setRaw(data)
+      setFilters(NO_FILTERS)
+      setSearched({ name: productName, details: productDetails })
+      setResale('')
+      refreshHistory()
+    } catch (err) {
+      setRaw(null)
+      setError(apiError(err, 'Search failed. Try again.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const runBarcode = async (code) => {
+    setError('')
+    setLoading(true)
+    try {
+      const product = await lookupUpc(code)
+      setName(product.title)
+      setDetails('')
+      setBarcode(code)
+      await runSearch(product.title)
+    } catch (err) {
+      setLoading(false)
+      setError(apiError(err, 'Barcode lookup failed. Try again.'))
+    }
+  }
+
+  const onSearch = (e) => {
     e.preventDefault()
-    setError(''); setMsg(''); setProfit(null)
-    try {
-      setResult(await searchMarket(query))
-    } catch (err) {
-      setResult(null)
-      fail(err, 'Search failed')
-    }
+    runSearch(name.trim(), details.trim())
   }
 
-  const scan = async (e) => {
+  const onLookup = (e) => {
     e.preventDefault()
-    setError('')
-    try {
-      const product = await lookupUpc(upc)
-      setQuery(product.title)
-    } catch (err) {
-      fail(err, 'Barcode lookup failed')
+    const code = cleanBarcode(barcode)
+    if (!code) return setError('Enter an 8 to 14 digit barcode.')
+    runBarcode(code)
+  }
+
+  const onDetected = useCallback((code) => {
+    setScanning(false)
+    runBarcode(code)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const pickHistory = (entry) => {
+    if (entry.kind === 'upc') {
+      setBarcode(entry.query)
+      runBarcode(entry.query)
+    } else {
+      setName(entry.query)
+      setDetails('')
+      runSearch(entry.query)
     }
   }
 
-  // Expected resale price = the average sold price (what items really sell for)
-  const expected = result?.sold?.stats?.average ?? null
-
-  const estimate = async () => {
-    setError('')
-    try {
-      setProfit(await calculateProfit({ purchase_price: purchase, expected_resale_price: expected, shipping }))
-    } catch (err) {
-      fail(err, 'Could not calculate profit')
-    }
+  const removeHistory = async (entry) => {
+    await deleteHistoryEntry(entry.id).catch(() => {})
+    refreshHistory()
   }
 
-  const save = async () => {
-    setError('')
-    try {
-      await createResearch({
-        product_name: result.query,
-        category: 'Uncategorized',
-        condition: 'used',
-        target_purchase_price: purchase,
-        expected_resale_price: expected,
-      })
-      setMsg('Saved to your research')
-      onSaved?.()
-    } catch (err) {
-      fail(err, 'Could not save research')
-    }
+  const clearAll = async () => {
+    await clearHistory().catch(() => {})
+    setHistory([])
   }
+
+  const suggestedResale = range ? String(range.median) : ''
+  const openProfit = () => {
+    if (!resale && suggestedResale) setResale(suggestedResale)
+    setProfitOpen(true)
+  }
+  const openSave = () => {
+    setProfitOpen(false)
+    setSaveKey((k) => k + 1)
+    setSaveOpen(true)
+  }
+
+  const saveInitial = useMemo(
+    () => ({
+      product_name: searched.name,
+      details: searched.details,
+      category: '',
+      condition: 'used',
+      quantity,
+      target_purchase_price: purchase,
+      expected_resale_price: resale || suggestedResale,
+      ...SOURCE_EMPTY,
+    }),
+    [searched, quantity, purchase, resale, suggestedResale]
+  )
+
+  const section = tab === 'sold' ? result?.sold : result?.active
 
   return (
-    <section>
-      <h2 className="mb-4 text-xl font-semibold">Market Research</h2>
-      <div className="mb-4 grid grid-cols-1 gap-3 rounded-2xl bg-surface p-4 shadow-card sm:grid-cols-2">
-        <form onSubmit={search} className="flex gap-2">
-          <input required placeholder="Search a product" aria-label="Search a product" value={query} onChange={(e) => setQuery(e.target.value)} className={`${input} min-w-0 flex-1`} />
-          <button className="rounded-xl bg-primary min-h-11 px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover">Search</button>
-        </form>
-        <form onSubmit={scan} className="flex gap-2">
-          <input required placeholder="Or enter a barcode (UPC)" aria-label="Or enter a barcode (UPC)" value={upc} onChange={(e) => setUpc(e.target.value)} className={`${input} min-w-0 flex-1`} />
-          <button className="rounded-xl border border-line bg-surface text-ink min-h-11 px-4 py-2 hover:bg-surface-2">Look up</button>
-        </form>
-      </div>
-      {error && <p className="mb-3 text-sm text-loss">{error}</p>}
+    <>
+      <PageHeader title="Market" subtitle="Compare what an item sold for with what is listed now." actions={sample ? <Badge tone="warning">Sample data, not live prices</Badge> : <Badge tone="success">Live prices</Badge>} />
 
-      {result && (
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl bg-surface p-4 shadow-card">
-              <Stats title="Sold (completed)" section={result.sold} />
-              {result.sold && <Listings items={result.sold.listings} />}
-            </div>
-            <div className="rounded-2xl bg-surface p-4 shadow-card">
-              <Stats title="Active listings" section={result.active} />
-              {result.active && <Listings items={result.active.listings} />}
-            </div>
+      <Card className="mb-4">
+        <form onSubmit={onSearch} className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Search a product" required maxLength={150} placeholder="e.g. Nintendo Switch" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input label="Details (optional)" maxLength={100} placeholder="Edition, model, color, size" value={details} onChange={(e) => setDetails(e.target.value)} />
           </div>
+          <Button type="submit" loading={loading} className="sm:w-fit">
+            <Search className="size-4" aria-hidden="true" />
+            Search
+          </Button>
+        </form>
+        <form onSubmit={onLookup} className="mt-5 grid gap-3 border-t border-line pt-5 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <Input label="Barcode (UPC)" inputMode="numeric" autoComplete="off" placeholder="8 to 14 digits" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+          <Button type="submit" variant="secondary" disabled={loading}>
+            Look up
+          </Button>
+          <Button variant="secondary" onClick={() => setScanning(true)} disabled={loading}>
+            <ScanBarcode className="size-4" aria-hidden="true" />
+            Scan with camera
+          </Button>
+        </form>
+      </Card>
 
-          {expected != null && (
-            <div className="rounded-2xl bg-surface p-4 shadow-card">
-              <h3 className="mb-2 font-semibold">Worth buying? (expected resale {money(expected)}, average sold price)</h3>
-              <div className="flex flex-wrap items-center gap-2">
-                <input type="number" step="0.01" min="0" placeholder="Purchase price" aria-label="Purchase price" value={purchase} onChange={(e) => setPurchase(e.target.value)} className={input} />
-                <input type="number" step="0.01" min="0" placeholder="Shipping" aria-label="Shipping" value={shipping} onChange={(e) => setShipping(e.target.value)} className={input} />
-                <button onClick={estimate} disabled={!purchase} className="rounded-xl bg-primary min-h-11 px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50">Estimate profit</button>
-                <button onClick={save} disabled={!purchase} className="rounded-xl border border-line bg-surface text-ink min-h-11 px-4 py-2 hover:bg-surface-2 disabled:opacity-50">Save research</button>
-              </div>
-              {profit && (
-                <p className="mt-3 text-sm">
-                  Fees {money(profit.fees)} · Profit{' '}
-                  <strong className={Number(profit.estimated_profit) >= 0 ? 'text-profit' : 'text-loss'}>{money(profit.estimated_profit)}</strong>
-                  {profit.roi_percent && ` · ROI ${profit.roi_percent}%`}
-                </p>
-              )}
-              {msg && <p className="mt-2 text-sm text-primary">{msg}</p>}
-            </div>
-          )}
+      <div className="mb-4">
+        <HistoryChips entries={history} onPick={pickHistory} onRemove={removeHistory} onClear={clearAll} />
+      </div>
+
+      {error && (
+        <div className="mb-4">
+          <ErrorNotice>{error}</ErrorNotice>
         </div>
       )}
-    </section>
+
+      {loading && (
+        <div role="status" aria-label="Loading prices" className="space-y-3">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-40" />
+        </div>
+      )}
+
+      {!loading && !raw && !error && (
+        <EmptyState icon={Search} title="Search to see prices">
+          Type a product, or scan its barcode, to see recent sold prices and current listings.
+        </EmptyState>
+      )}
+
+      {!loading && result && (
+        <div className="space-y-4">
+          <Card aria-labelledby="range-heading" className="bg-primary-soft text-on-primary-soft">
+            <h2 id="range-heading" className="text-sm font-semibold">Suggested listing range (each)</h2>
+            {range ? (
+              <>
+                <p className="mt-1 text-2xl font-bold">{range.low === range.high ? money(range.low) : `${money(range.low)} – ${money(range.high)}`}</p>
+                <p className="mt-1 text-sm">
+                  {range.basedOn === 'sold'
+                    ? `Middle half of ${range.count} recent sales, median ${money(range.median)}`
+                    : `No recent sales. Middle half of ${range.count} current listings (asking prices run higher), median ${money(range.median)}`}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1">No price data for these filters. Loosen them or try a simpler name.</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button onClick={openProfit}>
+                <Calculator className="size-4" aria-hidden="true" />
+                Estimate profit
+              </Button>
+              <Button variant="secondary" onClick={openSave}>
+                <ClipboardPlus className="size-4" aria-hidden="true" />
+                Save to research
+              </Button>
+            </div>
+          </Card>
+
+          <Card>
+            <div role="group" aria-label="Listings to show" className="mb-3 flex gap-2">
+              {[
+                ['sold', 'Sold', result.sold],
+                ['active', 'Active', result.active],
+              ].map(([key, label, sec]) => (
+                <Button key={key} variant={tab === key ? 'primary' : 'secondary'} aria-pressed={tab === key} onClick={() => setTab(key)}>
+                  {label}
+                  {sec ? ` (${sec.total})` : ''}
+                </Button>
+              ))}
+            </div>
+            <StatLine title={tab === 'sold' ? 'Sold' : 'Active'} section={section} />
+            <UsedCount section={section} />
+            <div className="mt-3">
+              {section ? <CompList title={tab === 'sold' ? 'Sold listings' : 'Active listings'} section={section} filters={filters} onChange={setFilters} /> : <p className="text-sm text-muted">This source is unavailable right now.</p>}
+            </div>
+          </Card>
+
+          <Card>
+            <h2 className="mb-3 font-semibold">Fine-tune the comparables</h2>
+            <div className="space-y-3">
+              <WordFilters filters={filters} onChange={setFilters} />
+              <ResetFilters filters={filters} onChange={setFilters} />
+            </div>
+          </Card>
+        </div>
+      )}
+
+      <BarcodeScanner open={scanning} onClose={() => setScanning(false)} onDetected={onDetected} />
+      <ProfitSheet
+        open={profitOpen}
+        onClose={() => setProfitOpen(false)}
+        resale={resale}
+        setResale={setResale}
+        purchase={purchase}
+        setPurchase={setPurchase}
+        shipping={shipping}
+        setShipping={setShipping}
+        quantity={quantity}
+        setQuantity={setQuantity}
+        onSave={openSave}
+      />
+      <SaveSheet
+        key={saveKey}
+        open={saveOpen}
+        onClose={() => setSaveOpen(false)}
+        initial={saveInitial}
+        onSaved={() => {
+          setSaveOpen(false)
+          toast.success('Saved to Research')
+          onSaved?.()
+        }}
+      />
+    </>
   )
 }

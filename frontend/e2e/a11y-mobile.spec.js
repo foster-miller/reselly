@@ -72,6 +72,21 @@ for (const theme of ['light', 'dark']) {
       await check(page) // the mark sold sheet
     })
 
+    test('market results, profit drawer and save sheet', async ({ page }) => {
+      await stubMarket(page)
+      await register(page)
+      await goTo(page, 'Market')
+      await page.getByRole('main').getByLabel('Search a product').fill('Nintendo Switch')
+      await page.getByRole('main').getByRole('button', { name: 'Search', exact: true }).click()
+      await expect(page.getByText('Suggested listing range')).toBeVisible()
+      await check(page) // results with filters
+      await page.getByRole('button', { name: 'Estimate profit' }).click()
+      await check(page) // the profit drawer
+      await page.getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('main').getByRole('button', { name: 'Save to research' }).click()
+      await check(page) // the save sheet
+    })
+
     test('every signed-in page', async ({ page }) => {
       await register(page)
       for (const path of SIGNED_IN_PAGES) {

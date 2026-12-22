@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { marketStatus, searchMarket } from '../api/market'
 import { apiError, money } from '../lib/format'
-import { lotProfit, suggestedRange } from '../lib/prices'
+import { NO_FILTERS, applyFilters, lotProfit, suggestedRange } from '../lib/prices'
 import { Badge, ErrorNotice, Skeleton } from './ui'
 import { Modal } from './Modal'
+import { CompList, ResetFilters, UsedCount, WordFilters } from './CompFilters'
 
 function Range({ title, section }) {
   if (!section) return <p className="text-sm text-muted">{title}: unavailable right now</p>
@@ -21,51 +22,35 @@ function Range({ title, section }) {
   )
 }
 
-function Comps({ title, section }) {
-  const rows = section?.listings?.slice(0, 4) ?? []
-  if (!rows.length) return null
-  return (
-    <div>
-      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
-      <ul className="divide-y divide-line text-sm">
-        {rows.map((l, i) => (
-          <li key={i} className="flex justify-between gap-3 py-2">
-            <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-primary hover:underline">
-              {l.title}
-            </a>
-            <span className="shrink-0 font-medium">{money(l.price)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 // "What should I list this for?": recent sold prices and current listings for the same product.
 // Opens from Inventory and Research; one market search per open (cached server-side).
-export default function PriceCheck({ open, onClose, name, unitCost, quantity = 1 }) {
+export default function PriceCheck({ open, onClose, name, details = '', unitCost, quantity = 1 }) {
+  const query = [name, details].filter(Boolean).join(' ')
+  const [filters, setFilters] = useState(NO_FILTERS)
   const [state, setState] = useState({ loading: false, result: null, error: '', sample: false })
 
   useEffect(() => {
-    if (!open || !name) return undefined
+    if (!open || !query) return undefined
     let cancelled = false
+    setFilters(NO_FILTERS)
     setState({ loading: true, result: null, error: '', sample: false })
-    Promise.all([searchMarket(name), marketStatus().catch(() => null)])
+    Promise.all([searchMarket(query), marketStatus().catch(() => null)])
       .then(([result, status]) => !cancelled && setState({ loading: false, result, error: '', sample: Boolean(status?.mock) }))
       .catch((err) => !cancelled && setState({ loading: false, result: null, error: apiError(err, 'Price check failed'), sample: false }))
     return () => {
       cancelled = true
     }
-  }, [open, name])
+  }, [open, query])
 
-  const range = suggestedRange(state.result)
+  const filtered = useMemo(() => applyFilters(state.result, filters), [state.result, filters])
+  const range = suggestedRange(filtered)
   const cost = Number(unitCost)
   const showProfit = unitCost !== undefined && unitCost !== null && unitCost !== '' && !Number.isNaN(cost)
 
   return (
     <Modal open={open} onClose={onClose} title="Price check">
       <p className="mb-4 text-muted">
-        What <strong className="text-ink">{name}</strong> sold for recently and what it is listed for now.
+        What <strong className="text-ink">{query}</strong> sold for recently and what it is listed for now.
       </p>
       {state.loading && (
         <div role="status" aria-label="Loading prices" className="space-y-3">
@@ -97,12 +82,19 @@ export default function PriceCheck({ open, onClose, name, unitCost, quantity = 1
               )}
             </div>
           ) : (
-            <p className="text-muted">No price data found for this name. Try a simpler product name.</p>
+            <p className="text-muted">No price data found. Try a simpler name, or loosen the filters below.</p>
           )}
-          <Range title="Sold recently" section={state.result.sold} />
-          <Range title="Listed now" section={state.result.active} />
-          <Comps title="Recent sales" section={state.result.sold} />
-          <Comps title="Current listings" section={state.result.active} />
+          <Range title="Sold recently" section={filtered.sold} />
+          <Range title="Listed now" section={filtered.active} />
+          <div className="space-y-3 rounded-xl border border-line p-3">
+            <h3 className="text-sm font-semibold">Fine-tune the comparables</h3>
+            <WordFilters filters={filters} onChange={setFilters} />
+            <UsedCount section={filtered.sold} />
+            <UsedCount section={filtered.active} />
+            <ResetFilters filters={filters} onChange={setFilters} />
+          </div>
+          <CompList title="Recent sales" section={filtered.sold} filters={filters} onChange={setFilters} />
+          <CompList title="Current listings" section={filtered.active} filters={filters} onChange={setFilters} />
         </div>
       )}
     </Modal>

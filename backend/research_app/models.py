@@ -18,6 +18,7 @@ class SavedResearch(models.Model):
   )
   product_name = models.CharField(max_length=200)
   category = models.CharField(max_length=100)
+  details = models.CharField(max_length=200, blank=True, default='')  # optional: edition / model / color / size
   condition = models.CharField(max_length=20, choices=CONDITIONS, default='used')
   target_purchase_price = models.DecimalField(max_digits=10, decimal_places=2)
   expected_resale_price = models.DecimalField(max_digits=10, decimal_places=2)

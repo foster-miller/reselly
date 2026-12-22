@@ -7,3 +7,9 @@ export const lookupUpc = (upc) => client.get(`/market/upc/${upc}/`).then((r) => 
 export const calculateProfit = (params) => client.get('/market/profit/', { params }).then((r) => r.data)
 
 export const marketStatus = () => client.get('/market/status/').then((r) => r.data)
+
+export const listHistory = () => client.get('/market/history/').then((r) => r.data)
+
+export const deleteHistoryEntry = (id) => client.delete(`/market/history/${id}/`)
+
+export const clearHistory = () => client.delete('/market/history/')

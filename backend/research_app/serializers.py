@@ -7,7 +7,7 @@ class SavedResearchSerializer(ModelSerializer):
   class Meta:
     model = SavedResearch
     fields = [
-      'id', 'product_name', 'category', 'condition', 'quantity', 'target_purchase_price',
+      'id', 'product_name', 'details', 'category', 'condition', 'quantity', 'target_purchase_price',
       'expected_resale_price', 'estimated_profit', 'source', 'source_url', 'source_address',
       'date_researched'
     ]

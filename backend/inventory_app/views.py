@@ -12,7 +12,7 @@ from .models import InventoryItem
 from .serializers import InventoryItemSerializer
 
 ORDERING_FIELDS = [
-  'id', 'product_name', 'category', 'quantity', 'source', 'purchase_price', 'date_purchased', 'status', 'sale_price'
+  'id', 'product_name', 'details', 'category', 'quantity', 'source', 'purchase_price', 'date_purchased', 'status', 'sale_price'
 ]
 
 

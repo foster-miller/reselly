@@ -16,6 +16,7 @@ class InventoryItem(models.Model):
   )
   product_name = models.CharField(max_length=200)
   category = models.CharField(max_length=100)
+  details = models.CharField(max_length=200, blank=True, default='')  # optional: edition / model / color / size
   purchase_price = models.DecimalField(max_digits=10, decimal_places=2)
   date_purchased = models.DateField()
   quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(10000)])
