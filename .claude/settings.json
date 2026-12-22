@@ -7,6 +7,10 @@
       "Bash(docker compose exec backend pytest:*)",
       "Bash(docker compose exec backend python manage.py:*)",
       "Bash(npm run:*)",
+      "Bash(npm test:*)",
+      "Bash(npm audit:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx playwright test:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)"

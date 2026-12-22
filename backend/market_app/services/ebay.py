@@ -37,7 +37,7 @@ def _get_token(force_refresh=False):
     expires_in = int(body.get('expires_in', 7200))
   except (requests.RequestException, ValueError, KeyError, TypeError) as error:
     logger.warning('eBay token request failed: %s', type(error).__name__)
-    raise MarketError('eBay unavailable')
+    raise MarketError('eBay unavailable') from None
   cache.set(TOKEN_CACHE_KEY, token, max(expires_in - 60, 60))
   return token
 
@@ -76,7 +76,7 @@ def _fetch(query, limit):
     return [_normalize(item) for item in items]
   except (requests.RequestException, ValueError, TypeError, AttributeError) as error:
     logger.warning('eBay search failed: %s', type(error).__name__)
-    raise MarketError('eBay unavailable')
+    raise MarketError('eBay unavailable') from None
 
 
 def search_active(query, limit=20):

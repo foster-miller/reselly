@@ -5,7 +5,7 @@ tools: Bash, Read, Grep
 model: haiku
 ---
 
-Run `docker compose exec backend pytest -q -x --tb=short` (or the specific test path you are given). For the frontend use `npm run test` in `frontend/`.
+Run `docker compose exec backend pytest -q -x --tb=short` (or the specific test path you are given). For the frontend use `npm run lint` and `npm run test` in `frontend/`. Run `npm run test:e2e` (Playwright) only when explicitly asked.
 
 Report:
 - Pass/fail counts.

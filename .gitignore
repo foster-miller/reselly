@@ -23,3 +23,10 @@ frontend/dist/
 
 # Claude local-only
 .claude/settings.local.json
+
+# QA artifacts
+playwright-report/
+test-results/
+coverage/
+.coverage
+.ruff_cache/

@@ -1,6 +1,6 @@
-from django.shortcuts import render
 from django.contrib.auth import authenticate, login, logout
-from .serializers import Client, ClientSerializer, Token
+from .serializers import ClientSerializer
+from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status as s

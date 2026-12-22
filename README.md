@@ -58,10 +58,16 @@ Frontend hot reload (optional): `cd frontend && npm install && npm run dev`, the
 ### Environment variables
 Every variable is listed in [`.env.example`](.env.example). Real keys are needed only with `MARKET_USE_MOCKS=False`: `SOLDCOMPS_API_KEY`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, and optionally `UPCITEMDB_API_KEY`.
 
-## Tests
-```bash
-docker compose exec backend pytest -q
-```
+## Testing and CI
+| What | Command |
+|---|---|
+| Backend tests + coverage gate | `docker compose exec backend pytest -q` |
+| Backend lint | `ruff check backend` (dev tools: `pip install -r backend/requirements-dev.txt`) |
+| Frontend lint / unit tests / build | `cd frontend && npm run lint && npm run test && npm run build` |
+| End-to-end (Playwright, stack must be running) | `cd frontend && npx playwright install chromium && npm run test:e2e` |
+| Read-only smoke test of the live site | `cd frontend && npm run test:e2e:prod` |
+
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests, coverage, `pip-audit`, `npm audit`, the production build and the Playwright suite on every push and pull request to `main`.
 
 ## Deploy to AWS EC2 (HTTPS)
 1. Launch an Ubuntu EC2 instance (t3.micro works with 2 GB swap), attach an Elastic IP, and open inbound ports 22 (your IP), 80 and 443.

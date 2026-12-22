@@ -32,6 +32,12 @@ External APIs (server-side `requests`, cached in Redis, keys from env): SoldComp
 - Never read or print `.env`.
 - Every CRUD op must be usable from the React UI.
 
+## QA (run before every commit; CI in `.github/workflows/ci.yml` repeats it)
+- Backend: `docker compose exec backend pytest -q` (coverage gate in `pytest.ini`); lint = `ruff check` (never `ruff format`, repo is 2-space). Dev tools in `backend/requirements-dev.txt`.
+- Frontend (in `frontend/`): `npm run lint`, `npm run test` (Vitest), `npm run build`, `npm run test:e2e` (Playwright, needs the stack up), `npm run test:e2e:prod` (read-only, live site).
+- Agents: `test-runner` (run suites), `test-writer` (new tests), `api-reviewer` (REST/ownership), `security-reviewer` (OWASP, run on auth/Nginx/Docker changes), `qa-e2e` (Playwright), `ui-reviewer` (a11y/mobile, `A11Y_ENFORCE=1`).
+- E2E specs use `getByRole`/`getByLabel`/placeholder locators; update them whenever UI labels change.
+
 ## Token habits
 - One feature per session; `/clear` between tasks; `/compact` at ~50% context.
 - Use plan mode for new features. Delegate tests/log reading/review to subagents (`test-runner`, `docker-debugger`, `api-reviewer`); they return summaries only.

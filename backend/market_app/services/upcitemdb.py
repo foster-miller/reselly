@@ -27,7 +27,7 @@ def _fetch(upc):
     items = response.json().get('items', [])
   except (requests.RequestException, ValueError, AttributeError) as error:
     logger.warning('UPCitemdb request failed: %s', type(error).__name__)
-    raise MarketError('UPCitemdb unavailable')
+    raise MarketError('UPCitemdb unavailable') from None
   if not items:
     raise MarketError('No product found for that barcode', status_code=404)
   item = items[0]

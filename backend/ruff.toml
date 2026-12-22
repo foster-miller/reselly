@@ -1,0 +1,6 @@
+# Lint only (`ruff check`). Do not run `ruff format`: the repo uses 2-space indent.
+line-length = 140
+extend-exclude = ["*/migrations/*"]
+
+[lint]
+select = ["E9", "F", "B"]

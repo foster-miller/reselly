@@ -1,5 +1,5 @@
 from rest_framework.serializers import ModelSerializer, SerializerMethodField
-from .models import Client, Token
+from .models import Client
 
 class ClientSerializer(ModelSerializer):
   token = SerializerMethodField()

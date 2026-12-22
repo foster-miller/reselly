@@ -10,4 +10,10 @@ export default defineConfig({
       '/api': 'http://localhost:8000',
     },
   },
+  // Vitest (unit tests). Playwright specs live in e2e/ and are excluded here.
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.js',
+    exclude: ['e2e/**', 'node_modules/**'],
+  },
 })

@@ -49,7 +49,7 @@ def _fetch(query, limit):
     return [_normalize(item) for item in items if item.get('soldPrice')][:limit]
   except (requests.RequestException, ValueError, TypeError, AttributeError, KeyError) as error:
     logger.warning('SoldComps request failed: %s', type(error).__name__)
-    raise MarketError('SoldComps unavailable')
+    raise MarketError('SoldComps unavailable') from None
 
 
 def search_sold(query, limit=20):
