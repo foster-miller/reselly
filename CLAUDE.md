@@ -38,6 +38,11 @@ External APIs (server-side `requests`, cached in Redis, keys from env): SoldComp
 - Agents: `test-runner` (run suites), `test-writer` (new tests), `api-reviewer` (REST/ownership), `security-reviewer` (OWASP, run on auth/Nginx/Docker changes), `qa-e2e` (Playwright), `ui-reviewer` (a11y/mobile, `A11Y_ENFORCE=1`).
 - E2E specs use `getByRole`/`getByLabel`/placeholder locators; update them whenever UI labels change.
 
+## Frontend UI conventions
+- Tokens in `frontend/src/index.css` (`bg-surface`, `text-ink`, `text-muted`, `border-line`, `bg-primary`, `text-profit`/`text-loss`); light/dark via a `.dark` class on `<html>`. Never hardcode slate/emerald/white colors or use `dark:` variants.
+- Shared components: `components/ui.jsx` (Button, Card, StatTile, Badge, EmptyState, Skeleton, PageHeader, ErrorNotice, Logo), `Field.jsx` (Input, MoneyInput, Select, always labeled), `Modal.jsx` (Modal, ConfirmDialog), `Toast.jsx` (`useToast`). Layout: `AppShell.jsx` (sidebar on md+, bottom tab bar on phones).
+- Mobile first: 44px tap targets (`min-h-11`), 16px inputs, `inputMode="decimal"` on money fields, no horizontal scroll at 360px. Axe checks run on every page in light and dark (`e2e/a11y-mobile.spec.js`) and fail CI.
+
 ## Token habits
 - One feature per session; `/clear` between tasks; `/compact` at ~50% context.
 - Use plan mode for new features. Delegate tests/log reading/review to subagents (`test-runner`, `docker-debugger`, `api-reviewer`); they return summaries only.

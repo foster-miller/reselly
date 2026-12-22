@@ -33,6 +33,16 @@ export function AuthProvider({ children }) {
         clear()
       }
     },
+    changePassword: async (oldPassword, newPassword) => {
+      // The server rotates the token on a password change: keep using the new one
+      const { token: newToken } = await authApi.changePassword(oldPassword, newPassword)
+      localStorage.setItem('token', newToken)
+      setToken(newToken)
+    },
+    deleteAccount: async (password) => {
+      await authApi.deleteAccount(password)
+      clear()
+    },
     updateEmail: async (newEmail) => {
       const data = await authApi.updateMe({ email: newEmail })
       localStorage.setItem('email', data.email)

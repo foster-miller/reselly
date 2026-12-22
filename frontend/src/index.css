@@ -1,5 +1,87 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Dark mode is a class on <html> (set by ThemeContext, and by a tiny script in index.html to avoid a flash). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic color tokens: components use bg-surface, text-ink, ... and never need dark: variants. */
+:root {
+  --bg: #f4f7f5;
+  --surface: #ffffff;
+  --surface-2: #eef3f0;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #dbe3df;
+  --primary: #047857;
+  --primary-hover: #065f46;
+  --on-primary: #ffffff;
+  --primary-soft: #d1fae5;
+  --on-primary-soft: #065f46;
+  --profit: #047857;
+  --loss: #b91c1c;
+  --on-loss: #ffffff;
+  --loss-soft: #fee2e2;
+  --on-loss-soft: #991b1b;
+  --warn-soft: #fef3c7;
+  --on-warn-soft: #92400e;
+}
+
+.dark {
+  --bg: #0b1210;
+  --surface: #121a17;
+  --surface-2: #1a2420;
+  --ink: #e8f0ec;
+  --muted: #9db0a7;
+  --line: #27342f;
+  --primary: #34d399;
+  --primary-hover: #6ee7b7;
+  --on-primary: #022c22;
+  --primary-soft: #0f3d2e;
+  --on-primary-soft: #a7f3d0;
+  --profit: #34d399;
+  --loss: #f87171;
+  --on-loss: #2a0808;
+  --loss-soft: #3b1414;
+  --on-loss-soft: #fecaca;
+  --warn-soft: #3a2a0a;
+  --on-warn-soft: #fde68a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary-soft: var(--on-primary-soft);
+  --color-profit: var(--profit);
+  --color-loss: var(--loss);
+  --color-on-loss: var(--on-loss);
+  --color-loss-soft: var(--loss-soft);
+  --color-on-loss-soft: var(--on-loss-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-on-warn-soft: var(--on-warn-soft);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 6px 20px rgb(15 23 42 / 0.06);
+}
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-bg font-sans text-ink antialiased;
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-primary;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

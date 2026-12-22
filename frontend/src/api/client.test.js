@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import client from './client'
 
 // Run the request interceptor directly (no network).
@@ -18,5 +18,33 @@ describe('api client', () => {
 
   it('sends no Authorization header when logged out', () => {
     expect(runInterceptor({ headers: {} }).headers.Authorization).toBeUndefined()
+  })
+
+  describe('401 handling', () => {
+    const onError = (error) => client.interceptors.response.handlers[0].rejected(error)
+
+    beforeEach(() => {
+      vi.stubGlobal('location', { assign: vi.fn() })
+    })
+
+    it('signs out and goes to /login when a signed-in request gets 401', async () => {
+      localStorage.setItem('token', 'abc')
+      localStorage.setItem('email', 'a@b.com')
+      await expect(onError({ response: { status: 401 }, config: { url: '/research/' } })).rejects.toBeTruthy()
+      expect(localStorage.getItem('token')).toBeNull()
+      expect(window.location.assign).toHaveBeenCalledWith('/login')
+    })
+
+    it('does not redirect for a failed login attempt', async () => {
+      localStorage.setItem('token', 'abc')
+      await expect(onError({ response: { status: 401 }, config: { url: '/auth/login/' } })).rejects.toBeTruthy()
+      expect(window.location.assign).not.toHaveBeenCalled()
+    })
+
+    it('does not redirect for other errors', async () => {
+      localStorage.setItem('token', 'abc')
+      await expect(onError({ response: { status: 400 }, config: { url: '/research/' } })).rejects.toBeTruthy()
+      expect(window.location.assign).not.toHaveBeenCalled()
+    })
   })
 })

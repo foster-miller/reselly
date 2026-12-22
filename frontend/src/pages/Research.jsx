@@ -16,7 +16,7 @@ const EMPTY = {
   expected_resale_price: '',
 }
 
-const input = 'w-full rounded border border-slate-300 px-3 py-2'
+const input = 'w-full rounded-xl border border-line bg-surface text-ink min-h-11 px-3 py-2'
 
 export default function Research() {
   const [items, setItems] = useState([])
@@ -65,27 +65,27 @@ export default function Research() {
   return (
     <section>
       <h2 className="mb-4 text-xl font-semibold">Saved Research</h2>
-      <form onSubmit={submit} className="mb-8 grid gap-3 rounded-xl bg-white p-4 shadow sm:grid-cols-2">
-        <input required placeholder="Product name" value={form.product_name} onChange={set('product_name')} className={input} />
-        <input required placeholder="Category" value={form.category} onChange={set('category')} className={input} />
-        <select value={form.condition} onChange={set('condition')} className={input}>
+      <form onSubmit={submit} className="mb-8 grid gap-3 rounded-2xl bg-surface p-4 shadow-card sm:grid-cols-2">
+        <input required placeholder="Product name" aria-label="Product name" value={form.product_name} onChange={set('product_name')} className={input} />
+        <input required placeholder="Category" aria-label="Category" value={form.category} onChange={set('category')} className={input} />
+        <select aria-label="Condition" value={form.condition} onChange={set('condition')} className={input}>
           {CONDITIONS.map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
         <div />
-        <input required type="number" step="0.01" min="0" placeholder="Target purchase price" value={form.target_purchase_price} onChange={set('target_purchase_price')} className={input} />
-        <input required type="number" step="0.01" min="0" placeholder="Expected resale price" value={form.expected_resale_price} onChange={set('expected_resale_price')} className={input} />
-        {error && <p className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+        <input required type="number" step="0.01" min="0" placeholder="Target purchase price" aria-label="Target purchase price" value={form.target_purchase_price} onChange={set('target_purchase_price')} className={input} />
+        <input required type="number" step="0.01" min="0" placeholder="Expected resale price" aria-label="Expected resale price" value={form.expected_resale_price} onChange={set('expected_resale_price')} className={input} />
+        {error && <p className="text-sm text-loss sm:col-span-2">{error}</p>}
         <div className="flex gap-2 sm:col-span-2">
-          <button className="rounded bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700">
+          <button className="rounded-xl bg-primary min-h-11 px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover">
             {editingId ? 'Save changes' : 'Save research'}
           </button>
           {editingId && (
             <button
               type="button"
               onClick={() => { setEditingId(null); setForm(EMPTY) }}
-              className="rounded border border-slate-300 px-4 py-2 hover:bg-slate-100"
+              className="rounded-xl border border-line bg-surface text-ink min-h-11 px-4 py-2 hover:bg-surface-2"
             >
               Cancel
             </button>
@@ -94,23 +94,23 @@ export default function Research() {
       </form>
 
       {items.length === 0 ? (
-        <p className="text-slate-500">No saved research yet.</p>
+        <p className="text-muted">No saved research yet.</p>
       ) : (
         <ul className="space-y-3">
           {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between rounded-xl bg-white p-4 shadow">
+            <li key={item.id} className="flex items-center justify-between rounded-2xl bg-surface p-4 shadow-card">
               <div>
                 <p className="font-semibold">{item.product_name}</p>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-muted">
                   {item.category} · {item.condition.replace('_', ' ')} · buy ${item.target_purchase_price} → sell ${item.expected_resale_price}
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`font-bold ${Number(item.estimated_profit) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                <span className={`font-bold ${Number(item.estimated_profit) >= 0 ? 'text-profit' : 'text-loss'}`}>
                   ${item.estimated_profit}
                 </span>
-                <button onClick={() => edit(item)} className="text-sm text-slate-600 underline">Edit</button>
-                <button onClick={() => remove(item.id)} className="text-sm text-red-600 underline">Delete</button>
+                <button onClick={() => edit(item)} className="text-sm text-muted underline">Edit</button>
+                <button onClick={() => remove(item.id)} className="text-sm text-loss underline">Delete</button>
               </div>
             </li>
           ))}

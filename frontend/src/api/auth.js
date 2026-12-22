@@ -11,3 +11,8 @@ export const logout = () => client.post('/auth/logout/')
 export const getMe = () => client.get('/auth/me/').then((r) => r.data)
 
 export const updateMe = (data) => client.patch('/auth/me/', data).then((r) => r.data)
+
+export const changePassword = (old_password, new_password) =>
+  client.post('/auth/password/', { old_password, new_password }).then((r) => r.data)
+
+export const deleteAccount = (password) => client.delete('/auth/me/', { data: { password } })

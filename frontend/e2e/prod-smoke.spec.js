@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 test('site is served over HTTPS and shows the login page', async ({ page }) => {
   await page.goto('/login')
   expect(page.url()).toMatch(/^https:\/\//)
-  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 })
 
 test('HTTP redirects to HTTPS', async ({ request, baseURL }) => {
