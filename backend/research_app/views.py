@@ -1,11 +1,19 @@
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status as s
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated
+from inventory_app.serializers import InventoryItemSerializer
+from reselly_proj.listing_query import search_and_order
 from .models import SavedResearch
 from .serializers import SavedResearchSerializer
+
+ORDERING_FIELDS = [
+  'id', 'product_name', 'category', 'target_purchase_price',
+  'expected_resale_price', 'estimated_profit', 'date_researched'
+]
 
 
 class AllResearch(APIView):
@@ -13,10 +21,13 @@ class AllResearch(APIView):
   permission_classes = [IsAuthenticated]
 
   def get(self, request):
-    research = SavedResearch.objects.filter(owner=request.user).order_by('id')
+    research = SavedResearch.objects.filter(owner=request.user)
     category = request.query_params.get('category')
     if category:
       research = research.filter(category__iexact=category)
+    research, bad = search_and_order(research, request.query_params, ORDERING_FIELDS)
+    if bad:
+      return bad
     return Response(
       SavedResearchSerializer(research, many=True).data,
       status=s.HTTP_200_OK
@@ -54,3 +65,25 @@ class AResearch(APIView):
     research = get_object_or_404(SavedResearch, id=research_id, owner=request.user)
     research.delete()
     return Response(status=s.HTTP_204_NO_CONTENT)
+
+
+class BuyResearch(APIView):
+  """'I bought this': turn a saved research entry into an available inventory item."""
+  authentication_classes = [TokenAuthentication]
+  permission_classes = [IsAuthenticated]
+
+  def post(self, request, research_id):
+    research = get_object_or_404(SavedResearch, id=research_id, owner=request.user)
+    body = request.data
+    if not hasattr(body, 'get'):  # e.g. a JSON list instead of an object
+      return Response({'detail': 'Send a JSON object (or no body).'}, status=s.HTTP_400_BAD_REQUEST)
+    serializer = InventoryItemSerializer(data={
+      'product_name': research.product_name,
+      'category': research.category,
+      'purchase_price': body.get('purchase_price', research.target_purchase_price),
+      'date_purchased': body.get('date_purchased', timezone.localdate()),
+      'status': 'available',
+    })
+    serializer.is_valid(raise_exception=True)
+    serializer.save(owner=request.user)
+    return Response(serializer.data, status=s.HTTP_201_CREATED)

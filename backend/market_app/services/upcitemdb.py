@@ -32,7 +32,13 @@ def _fetch(upc):
     if response is None:
       response = _get(TRIAL_URL, upc)
     if response.status_code == 429:
-      raise MarketError('UPCitemdb rate limit reached, try again later', status_code=503)
+      raise MarketError('UPCitemdb is rate limiting requests (free tier), wait a minute and try again', status_code=503)
+    if response.status_code == 400:
+      raise MarketError('UPCitemdb did not accept that barcode, check the digits', status_code=400)
+    if response.status_code == 404:
+      raise MarketError('No product found for that barcode', status_code=404)
+    if response.status_code >= 400:
+      logger.warning('UPCitemdb returned HTTP %s', response.status_code)
     response.raise_for_status()
     items = response.json().get('items', [])
   except (requests.RequestException, ValueError, AttributeError) as error:

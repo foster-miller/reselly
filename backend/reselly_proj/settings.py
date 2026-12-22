@@ -90,7 +90,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 REST_FRAMEWORK = {
-    'DEFAULT_THROTTLE_RATES': {'user': '120/min'},
+    'DEFAULT_THROTTLE_RATES': {'user': '120/min', 'account': '5/min'},
 }
 
 LANGUAGE_CODE = 'en-us'

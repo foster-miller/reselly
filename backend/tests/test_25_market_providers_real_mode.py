@@ -137,3 +137,16 @@ class Test_market_real_mode(APITestCase):
         self.assertEqual(response.json()["title"], "Widget")
         self.assertEqual(mock_get.call_count, 2)
         self.assertIn("trial", mock_get.call_args_list[1].args[0])
+
+    @patch("market_app.services.upcitemdb.requests.get")
+    def test_099_upc_maps_upstream_statuses_to_clear_errors(self, mock_get):
+        expected = {429: 503, 400: 400, 404: 404, 500: 502}
+        for upstream, ours in expected.items():
+            with self.subTest(upstream=upstream):
+                cache.clear()
+                mock_get.return_value = fake_response({"code": "X"}, status=upstream)
+                mock_get.return_value.raise_for_status.side_effect = (
+                    requests.HTTPError("boom") if upstream >= 400 else None
+                )
+                response = self.client.get(reverse("market_upc", args=["012345678905"]))
+                self.assertEqual(response.status_code, ours)

@@ -1,4 +1,7 @@
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from .serializers import ClientSerializer
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
@@ -6,6 +9,7 @@ from rest_framework.views import APIView
 from rest_framework import status as s
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 
 """
 You'll likely want about 4 classes in this views.py:
@@ -72,6 +76,11 @@ class LogOut(APIView):
 class Me(APIView):
   authentication_classes = [TokenAuthentication]
   permission_classes = [IsAuthenticated]
+  throttle_scope = "account"
+
+  def get_throttles(self):
+    # Only account deletion checks the password, so only it is rate limited
+    return [ScopedRateThrottle()] if self.request.method == "DELETE" else []
   
   def get(self, request):
     return Response(
@@ -79,9 +88,11 @@ class Me(APIView):
     )
   
   def patch(self, request):
+    # Only the email can change here. Passwords go through ChangePassword (which checks the old one).
+    data = {"email": request.data["email"]} if hasattr(request.data, "get") and "email" in request.data else {}
     ser = ClientSerializer(
       request.user,
-      data = request.data,
+      data = data,
       partial = True
     )
     ser.is_valid(raise_exception=True)
@@ -89,3 +100,38 @@ class Me(APIView):
     return Response(
       {"email":ser.data["email"]}
     )
+
+  def delete(self, request):
+    # Deleting the account is destructive (cascades research, inventory, history, token): re-check the password
+    password = request.data.get("password") if hasattr(request.data, "get") else None
+    if not isinstance(password, str) or not request.user.check_password(password):
+      return Response({"password":["Incorrect password."]}, status=s.HTTP_400_BAD_REQUEST)
+    request.user.delete()
+    return Response(status=s.HTTP_204_NO_CONTENT)
+
+class ChangePassword(APIView):
+  authentication_classes = [TokenAuthentication]
+  permission_classes = [IsAuthenticated]
+  throttle_classes = [ScopedRateThrottle]
+  throttle_scope = "account"
+
+  def post(self, request):
+    user = request.user
+    data = request.data if hasattr(request.data, "get") else {}
+    old_password = data.get("old_password")
+    new_password = data.get("new_password")
+    if not isinstance(old_password, str) or not isinstance(new_password, str):
+      return Response({"detail":"old_password and new_password must be text."}, status=s.HTTP_400_BAD_REQUEST)
+    if not user.check_password(old_password):
+      return Response({"old_password":["Incorrect password."]}, status=s.HTTP_400_BAD_REQUEST)
+    try:
+      validate_password(new_password, user)
+    except DjangoValidationError as error:
+      return Response({"new_password":list(error.messages)}, status=s.HTTP_400_BAD_REQUEST)
+    with transaction.atomic():
+      user.set_password(new_password)
+      user.save()
+      # Rotate the token so any other device using the old one is signed out
+      Token.objects.filter(user=user).delete()
+      token = Token.objects.create(user=user)
+    return Response({"token":token.key}, status=s.HTTP_200_OK)

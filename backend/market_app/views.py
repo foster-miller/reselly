@@ -4,10 +4,13 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 from django.conf import settings
+from django.shortcuts import get_object_or_404
 from rest_framework import status as s
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated
-from .services import ebay, soldcomps, upcitemdb
+from .models import SearchHistory
+from .serializers import SearchHistorySerializer
+from .services import ebay, soldcomps, upcitemdb, history
 from .services.errors import MarketError
 from .services.profit import calculate_profit, price_stats, DEFAULT_FEE_RATE
 
@@ -84,6 +87,7 @@ class MarketSearch(MarketBaseView):
       )
     if errors:
       result['errors'] = errors
+    history.record(request.user, 'search', query)
     return Response(result, status=s.HTTP_200_OK)
 
 
@@ -96,6 +100,7 @@ class UpcLookup(MarketBaseView):
       product = upcitemdb.lookup_upc(upc)
     except MarketError as error:
       return self.error_response(error)
+    history.record(request.user, 'upc', upc, product.get('title') or '')
     return Response(product, status=s.HTTP_200_OK)
 
 
@@ -137,3 +142,26 @@ class MarketStatus(MarketBaseView):
         'upcitemdb': True,  # works without a key via the free trial endpoint
       },
     }, status=s.HTTP_200_OK)
+
+
+class HistoryBaseView(APIView):
+  # Local data only (no third-party quota), so no market throttle
+  authentication_classes = [TokenAuthentication]
+  permission_classes = [IsAuthenticated]
+
+
+class AllHistory(HistoryBaseView):
+  def get(self, request):
+    entries = SearchHistory.objects.filter(owner=request.user)[:20]
+    return Response(SearchHistorySerializer(entries, many=True).data, status=s.HTTP_200_OK)
+
+  def delete(self, request):
+    SearchHistory.objects.filter(owner=request.user).delete()
+    return Response(status=s.HTTP_204_NO_CONTENT)
+
+
+class AHistoryEntry(HistoryBaseView):
+  def delete(self, request, history_id):
+    entry = get_object_or_404(SearchHistory, id=history_id, owner=request.user)
+    entry.delete()
+    return Response(status=s.HTTP_204_NO_CONTENT)
