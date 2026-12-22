@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
+from django.conf import settings
 from rest_framework import status as s
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated
@@ -123,3 +124,16 @@ class Profit(MarketBaseView):
     if errors:
       return Response(errors, status=s.HTTP_400_BAD_REQUEST)
     return Response(calculate_profit(**values), status=s.HTTP_200_OK)
+
+
+class MarketStatus(MarketBaseView):
+  # Which data sources are live: booleans only, never the keys themselves
+  def get(self, request):
+    return Response({
+      'mock': settings.MARKET_USE_MOCKS,
+      'providers': {
+        'ebay': bool(settings.EBAY_CLIENT_ID and settings.EBAY_CLIENT_SECRET),
+        'soldcomps': bool(settings.SOLDCOMPS_API_KEY),
+        'upcitemdb': True,  # works without a key via the free trial endpoint
+      },
+    }, status=s.HTTP_200_OK)

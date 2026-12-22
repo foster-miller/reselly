@@ -58,7 +58,7 @@ def _normalize(item):
 def _search(query, limit, token):
   return requests.get(
     f"{settings.EBAY_API_BASE}/buy/browse/v1/item_summary/search",
-    headers={'Authorization': f"Bearer {token}"},
+    headers={'Authorization': f"Bearer {token}", 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US'},
     params={'q': query, 'limit': limit},
     timeout=10,
   )

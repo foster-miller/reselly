@@ -12,15 +12,25 @@ from .errors import MarketError
 logger = logging.getLogger(__name__)
 
 
+V1_URL = 'https://api.upcitemdb.com/prod/v1/lookup'
+TRIAL_URL = 'https://api.upcitemdb.com/prod/trial/lookup'
+
+
+def _get(url, upc, headers=None):
+  return requests.get(url, headers=headers or {}, params={'upc': upc}, timeout=10)
+
+
 def _fetch(upc):
-  headers = {}
-  if settings.UPCITEMDB_API_KEY:
-    base = 'https://api.upcitemdb.com/prod/v1/lookup'
-    headers = {'user_key': settings.UPCITEMDB_API_KEY, 'key_type': '3scale'}
-  else:
-    base = 'https://api.upcitemdb.com/prod/trial/lookup'
   try:
-    response = requests.get(base, headers=headers, params={'upc': upc}, timeout=10)
+    response = None
+    if settings.UPCITEMDB_API_KEY:
+      response = _get(V1_URL, upc, {'user_key': settings.UPCITEMDB_API_KEY, 'key_type': '3scale'})
+      if response.status_code in (401, 403):
+        # A rejected key must not break lookups: fall back to the free trial endpoint
+        logger.warning('UPCitemdb rejected the API key; using the trial endpoint')
+        response = None
+    if response is None:
+      response = _get(TRIAL_URL, upc)
     if response.status_code == 429:
       raise MarketError('UPCitemdb rate limit reached, try again later', status_code=503)
     response.raise_for_status()

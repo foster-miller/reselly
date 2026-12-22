@@ -124,3 +124,16 @@ class Test_market_real_mode(APITestCase):
         self.assertEqual(self.client.get(reverse("market_search"), {"q": "x" * 101}).status_code, 400)
         mock_get.return_value = fake_response({"items": []})
         self.assertEqual(self.client.get(reverse("market_upc", args=["012345678905"])).status_code, 404)
+
+    @override_settings(UPCITEMDB_API_KEY="bad-key")
+    @patch("market_app.services.upcitemdb.requests.get")
+    def test_052_upc_falls_back_to_trial_when_key_rejected(self, mock_get):
+        mock_get.side_effect = [
+            fake_response({"code": "AUTH_ERR"}, status=401),
+            fake_response({"items": [{"title": "Widget", "brand": "Acme", "category": "Tools", "images": []}]}),
+        ]
+        response = self.client.get(reverse("market_upc", args=["012345678905"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["title"], "Widget")
+        self.assertEqual(mock_get.call_count, 2)
+        self.assertIn("trial", mock_get.call_args_list[1].args[0])
