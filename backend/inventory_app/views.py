@@ -11,6 +11,8 @@ from research_app.models import SavedResearch
 from .models import InventoryItem
 from .serializers import InventoryItemSerializer
 
+RECENT_LIMIT = 5  # rows shown in the dashboard's recent research and in-stock lists
+
 ORDERING_FIELDS = [
   'id', 'product_name', 'details', 'category', 'quantity', 'source', 'purchase_price', 'date_purchased', 'status', 'sale_price'
 ]
@@ -112,4 +114,18 @@ class DashboardSummary(APIView):
       'best_flip': flip(sold_profits.order_by('-profit', 'id').first()),
       'worst_flip': flip(sold_profits.order_by('profit', 'id').first()),
       'research_count': SavedResearch.objects.filter(owner=request.user).count(),
+      'recent_research': [
+        {
+          'id': r.id, 'product_name': r.product_name, 'details': r.details, 'quantity': r.quantity,
+          'estimated_profit': str(r.estimated_profit),
+        }
+        for r in SavedResearch.objects.filter(owner=request.user).order_by('-date_researched', '-id')[:RECENT_LIMIT]
+      ],
+      'in_stock_items': [
+        {
+          'id': i.id, 'product_name': i.product_name, 'details': i.details, 'quantity': i.quantity,
+          'purchase_price': str(i.purchase_price),
+        }
+        for i in available.order_by('-date_purchased', '-id')[:RECENT_LIMIT]
+      ],
     }, status=s.HTTP_200_OK)

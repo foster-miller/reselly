@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { BadgeDollarSign, Package, Plus, Search, Tag } from 'lucide-react'
 import { createInventoryItem, deleteInventoryItem, listInventory, markSold, updateInventoryItem } from '../api/inventory'
 import { ConfirmDialog, Modal } from '../components/Modal'
@@ -188,11 +189,17 @@ export default function Inventory() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [ordering, setOrdering] = useState('-date_purchased')
-  const [editing, setEditing] = useState(null) // 'new' | item
+  const [params, setParams] = useSearchParams()
+  // The dashboard's quick action links here with ?new=1 to open the add form straight away
+  const [editing, setEditing] = useState(params.get('new') ? 'new' : null) // 'new' | item
   const [selling, setSelling] = useState(null)
   const [checking, setChecking] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+
+  useEffect(() => {
+    if (params.has('new')) setParams({}, { replace: true })
+  }, [params, setParams])
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(search.trim()), 250)

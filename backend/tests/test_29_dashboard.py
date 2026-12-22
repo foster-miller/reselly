@@ -29,6 +29,7 @@ class Test_dashboard(APITestCase):
       "total_spent": "0.00", "revenue": "0.00", "realized_profit": "0.00", "items_sold": 0,
       "items_in_stock": 0, "stock_cost": "0.00", "average_profit": None,
       "best_flip": None, "worst_flip": None, "research_count": 0,
+      "recent_research": [], "in_stock_items": [],
     })
 
   def test_073_totals_with_sold_and_available_items(self):

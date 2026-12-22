@@ -70,6 +70,10 @@ for (const theme of ['light', 'dark']) {
       await check(page)
       await page.getByRole('button', { name: /^Mark sold/ }).click()
       await check(page) // the mark sold sheet
+      await page.getByRole('button', { name: 'Close' }).click()
+      await goTo(page, 'Dashboard')
+      await expect(page.getByRole('heading', { name: 'In stock' })).toBeVisible()
+      await check(page) // the dashboard with data and both recent lists
     })
 
     test('market results, profit drawer and save sheet', async ({ page }) => {
