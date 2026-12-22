@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { register } from './helpers'
+import { goTo, register, stubMarket } from './helpers'
 
 // Axe findings fail the test by default. Set A11Y_ENFORCE=0 only to explore without failing.
 const ENFORCE = process.env.A11Y_ENFORCE !== '0'
@@ -38,6 +38,38 @@ for (const theme of ['light', 'dark']) {
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await check(page)
       }
+    })
+
+    test('research and inventory with data and open sheets', async ({ page }) => {
+      await stubMarket(page)
+      await register(page)
+      await goTo(page, 'Research')
+      await page.getByRole('button', { name: 'Add research' }).click()
+      await check(page) // the add form sheet
+      const form = page.getByRole('dialog', { name: 'Add research' })
+      await form.getByLabel('Product name').fill('AirPods Pro with a really long product name that has to wrap on a phone')
+      await form.getByLabel('Category').fill('Audio')
+      await form.getByLabel('Quantity').fill('3')
+      await form.getByLabel('Buy price (each)').fill('40')
+      await form.getByLabel('Resale price (each)').fill('100')
+      await form.getByLabel('Website, app or store').fill('Facebook Marketplace')
+      await form.getByLabel('Link (optional)').fill('https://www.facebook.com/marketplace/item/1234567890123456789')
+      await form.getByLabel('Address (optional)').fill('A very long street address, Springfield, Illinois 62701')
+      await form.getByRole('button', { name: 'Save research' }).click()
+      await expect(page.getByRole('main').getByRole('heading', { name: /^AirPods Pro with/ })).toBeVisible()
+      await check(page) // a card with every field filled
+      await page.getByRole('button', { name: /^Price check/ }).click()
+      await expect(page.getByText('Suggested listing range')).toBeVisible()
+      await check(page)
+      await page.getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('button', { name: /^I bought this/ }).click()
+      await check(page) // the buy sheet
+      await page.getByRole('button', { name: 'Move to inventory' }).click()
+      await goTo(page, 'Inventory')
+      await expect(page.getByRole('main').getByRole('heading', { name: /^AirPods Pro with/ })).toBeVisible()
+      await check(page)
+      await page.getByRole('button', { name: /^Mark sold/ }).click()
+      await check(page) // the mark sold sheet
     })
 
     test('every signed-in page', async ({ page }) => {

@@ -5,3 +5,5 @@ export const searchMarket = (q) => client.get('/market/search/', { params: { q }
 export const lookupUpc = (upc) => client.get(`/market/upc/${upc}/`).then((r) => r.data)
 
 export const calculateProfit = (params) => client.get('/market/profit/', { params }).then((r) => r.data)
+
+export const marketStatus = () => client.get('/market/status/').then((r) => r.data)

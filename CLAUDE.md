@@ -24,7 +24,7 @@ Django 6 + DRF + Gunicorn + psycopg3 | React + Vite + Tailwind + axios | Postgre
 - No `print`, no `CORS_ALLOW_ALL_ORIGINS`, no hardcoded secrets.
 
 ## Domain
-SavedResearch(product_name, category, condition, target_purchase_price, expected_resale_price, estimated_profit, date_researched) · InventoryItem(product_name, category, purchase_price, date_purchased, status Available|Sold, sale_price). Both owned by a user.
+SavedResearch(product_name, category, condition, quantity, target_purchase_price, expected_resale_price, estimated_profit, source, source_url, source_address, date_researched) · InventoryItem(product_name, category, quantity, purchase_price, date_purchased, source, source_url, source_address, status Available|Sold, sale_price). Both owned by a user. Prices are per unit; profit and dashboard money totals multiply by quantity. `POST research/<id>/buy/` MOVES a research entry into inventory (the research row is deleted). `source` = marketplace/store name; link must be http(s).
 External APIs (server-side `requests`, cached in Redis, keys from env): SoldComps (sold), eBay Browse (active), UPCitemdb (UPC lookup).
 
 ## Hard rules

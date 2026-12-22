@@ -1,7 +1,7 @@
 """
-User story: As a user, I can turn a saved research entry into an inventory item with one click ("I bought this").
+User story: As a user, I can move a saved research entry into inventory ("I bought this").
 
-The new item copies the name and category, defaults the purchase price to the target price and the date
+The entry leaves Research. The new item copies name, category, quantity and source, defaults the purchase price to the target price and the date
 to today, and starts as available. Only my own research can be converted.
 """
 
@@ -36,9 +36,10 @@ class Test_research_buy(APITestCase):
     self.assertEqual(response.json()["purchase_price"], "139.50")
     self.assertEqual(response.json()["date_purchased"], "2026-11-30")
 
-  def test_066_buy_keeps_the_research_entry(self):
+  def test_066_buy_moves_the_entry_out_of_research(self):
     self.client.post(self.url)
-    self.assertEqual(self.client.get(reverse("a_research", args=[self.research["id"]])).status_code, 200)
+    self.assertEqual(self.client.get(reverse("a_research", args=[self.research["id"]])).status_code, 404)
+    self.assertEqual(self.client.get(reverse("all_research")).json(), [])
 
   def test_067_buy_rejects_bad_price(self):
     for bad in ("-5", "abc", "99999999999"):

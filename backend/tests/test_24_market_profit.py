@@ -21,8 +21,17 @@ class Test_profit(APITestCase):
 
     def test_040_price_stats(self):
         stats = price_stats([{"price": 10}, {"price": 30}, {"price": 20}])
-        self.assertEqual(stats, {"count": 3, "min": 10, "max": 30, "average": 20, "median": 20})
+        self.assertEqual(stats, {"count": 3, "min": 10, "max": 30, "average": 20, "median": 20, "p25": 15, "p75": 25})
         self.assertEqual(price_stats([])["count"], 0)
+
+    def test_112_middle_half_ignores_outlier_editions(self):
+        # Eight standard controllers around $50 and one $400 special edition
+        prices = [45, 48, 49, 50, 50, 52, 53, 55, 400]
+        stats = price_stats([{"price": p} for p in prices])
+        self.assertEqual((stats["p25"], stats["p75"]), (49, 53))
+        self.assertEqual(stats["max"], 400)
+        self.assertEqual(price_stats([{"price": 25}])["p25"], 25)
+        self.assertEqual(price_stats([])["p75"], None)
 
     def test_041_endpoint_defaults(self):
         auth(self.client, register(self.client))

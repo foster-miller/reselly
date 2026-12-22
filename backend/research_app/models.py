@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -20,12 +21,17 @@ class SavedResearch(models.Model):
   condition = models.CharField(max_length=20, choices=CONDITIONS, default='used')
   target_purchase_price = models.DecimalField(max_digits=10, decimal_places=2)
   expected_resale_price = models.DecimalField(max_digits=10, decimal_places=2)
-  estimated_profit = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+  quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(10000)])
+  # Where the item was found or bought: a marketplace, website, app or store (link and address are optional)
+  source = models.CharField(max_length=100, blank=True, default='')
+  source_url = models.URLField(max_length=500, blank=True, default='')
+  source_address = models.CharField(max_length=255, blank=True, default='')
+  estimated_profit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
   date_researched = models.DateTimeField(auto_now_add=True)
 
   def save(self, *args, **kwargs):
-    # Estimated profit is always derived server-side (fees/shipping come from market_app's profit calculator later)
-    self.estimated_profit = self.expected_resale_price - self.target_purchase_price
+    # Prices are per unit; estimated profit covers the whole quantity and is always derived server-side
+    self.estimated_profit = (self.expected_resale_price - self.target_purchase_price) * self.quantity
     super().save(*args, **kwargs)
 
   def __str__(self):

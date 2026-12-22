@@ -32,8 +32,9 @@ Set `MARKET_USE_MOCKS=True` to run the whole app with deterministic fake market 
 | POST | `auth/login/` | Log in, returns token |
 | POST | `auth/logout/` | Delete token |
 | GET, PATCH | `auth/me/` | View / update account |
-| GET, POST | `research/` | List (`?category=`) / create |
+| GET, POST | `research/` | List (`?category=`, `?search=`, `?ordering=`) / create. Fields include `quantity` and `source`, `source_url`, `source_address` |
 | GET, PUT, PATCH, DELETE | `research/<id>/` | One saved research |
+| POST | `research/<id>/buy/` | "I bought this": moves the entry into inventory (optional `quantity`, `purchase_price`, `date_purchased`, source fields) |
 | GET, POST | `inventory/` | List (`?status=`, `?category=`) / create |
 | GET, PUT, PATCH, DELETE | `inventory/<id>/` | One inventory item |
 | GET | `market/search/?q=` | Sold + active listings with stats |

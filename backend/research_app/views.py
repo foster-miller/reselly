@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.response import Response
@@ -11,7 +12,7 @@ from .models import SavedResearch
 from .serializers import SavedResearchSerializer
 
 ORDERING_FIELDS = [
-  'id', 'product_name', 'category', 'target_purchase_price',
+  'id', 'product_name', 'category', 'quantity', 'source', 'target_purchase_price',
   'expected_resale_price', 'estimated_profit', 'date_researched'
 ]
 
@@ -68,7 +69,7 @@ class AResearch(APIView):
 
 
 class BuyResearch(APIView):
-  """'I bought this': turn a saved research entry into an available inventory item."""
+  """'I bought this': move a saved research entry into inventory (the research entry is removed)."""
   authentication_classes = [TokenAuthentication]
   permission_classes = [IsAuthenticated]
 
@@ -80,10 +81,16 @@ class BuyResearch(APIView):
     serializer = InventoryItemSerializer(data={
       'product_name': research.product_name,
       'category': research.category,
+      'quantity': body.get('quantity', research.quantity),
       'purchase_price': body.get('purchase_price', research.target_purchase_price),
       'date_purchased': body.get('date_purchased', timezone.localdate()),
+      'source': body.get('source', research.source),
+      'source_url': body.get('source_url', research.source_url),
+      'source_address': body.get('source_address', research.source_address),
       'status': 'available',
     })
     serializer.is_valid(raise_exception=True)
-    serializer.save(owner=request.user)
+    with transaction.atomic():
+      serializer.save(owner=request.user)
+      research.delete()
     return Response(serializer.data, status=s.HTTP_201_CREATED)

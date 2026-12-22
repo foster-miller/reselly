@@ -1,140 +1,353 @@
-import { useEffect, useState } from 'react'
-import {
-  createInventoryItem,
-  deleteInventoryItem,
-  listInventory,
-  updateInventoryItem,
-} from '../api/inventory'
+import { useCallback, useEffect, useState } from 'react'
+import { BadgeDollarSign, Package, Plus, Search, Tag } from 'lucide-react'
+import { createInventoryItem, deleteInventoryItem, listInventory, markSold, updateInventoryItem } from '../api/inventory'
+import { ConfirmDialog, Modal } from '../components/Modal'
+import { Input, MoneyInput, Select } from '../components/Field'
+import PriceCheck from '../components/PriceCheck'
+import SourceFields from '../components/SourceFields'
+import SourceLine from '../components/SourceLine'
+import { useToast } from '../components/Toast'
+import { Badge, Button, Card, EmptyState, ErrorNotice, PageHeader, Skeleton } from '../components/ui'
+import { apiError, dateShort, fieldErrors, money } from '../lib/format'
+import { lotProfit, todayISO } from '../lib/prices'
 
-const EMPTY = {
-  product_name: '',
-  category: '',
-  purchase_price: '',
-  date_purchased: '',
-  status: 'available',
-  sale_price: '',
+const FILTERS = [
+  ['', 'All'],
+  ['available', 'Available'],
+  ['sold', 'Sold'],
+]
+
+const SORTS = [
+  ['-date_purchased', 'Newest purchase'],
+  ['date_purchased', 'Oldest purchase'],
+  ['product_name', 'Name A to Z'],
+  ['-purchase_price', 'Highest cost'],
+]
+
+function useFormState(initial) {
+  const [values, setValues] = useState(initial)
+  const onChange = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }))
+  return [values, onChange]
 }
 
-const input = 'w-full rounded-xl border border-line bg-surface text-ink min-h-11 px-3 py-2'
-
-export default function Inventory() {
-  const [items, setItems] = useState([])
-  const [form, setForm] = useState(EMPTY)
-  const [editingId, setEditingId] = useState(null)
-  const [filter, setFilter] = useState('')
-  const [error, setError] = useState('')
-
-  const load = () => listInventory(filter).then(setItems).catch(() => setError('Could not load inventory'))
-
-  useEffect(() => {
-    load()
-  }, [filter])
-
-  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
+function ItemForm({ item, onSaved, onCancel }) {
+  const [values, onChange] = useFormState({
+    product_name: item?.product_name ?? '',
+    category: item?.category ?? '',
+    quantity: item?.quantity ?? 1,
+    purchase_price: item?.purchase_price ?? '',
+    date_purchased: item?.date_purchased ?? todayISO(),
+    status: item?.status ?? 'available',
+    sale_price: item?.sale_price ?? '',
+    source: item?.source ?? '',
+    source_url: item?.source_url ?? '',
+    source_address: item?.source_address ?? '',
+  })
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const submit = async (e) => {
     e.preventDefault()
-    setError('')
-    const body = { ...form, sale_price: form.status === 'sold' ? form.sale_price : null }
+    setSaving(true)
+    setErrors({})
+    setFormError('')
+    const body = { ...values, quantity: Number(values.quantity), sale_price: values.status === 'sold' ? values.sale_price : null }
     try {
-      if (editingId) await updateInventoryItem(editingId, body)
+      if (item) await updateInventoryItem(item.id, body)
       else await createInventoryItem(body)
-      setForm(EMPTY)
-      setEditingId(null)
-      load()
+      onSaved(Boolean(item))
     } catch (err) {
-      setError(Object.values(err.response?.data || {}).flat().join(' ') || 'Save failed')
+      const fields = fieldErrors(err)
+      setErrors(fields)
+      if (!Object.keys(fields).length) setFormError(apiError(err, 'Could not save'))
+      setSaving(false)
     }
   }
 
-  const edit = (item) => {
-    setEditingId(item.id)
-    setForm({
-      product_name: item.product_name,
-      category: item.category,
-      purchase_price: item.purchase_price,
-      date_purchased: item.date_purchased,
-      status: item.status,
-      sale_price: item.sale_price ?? '',
-    })
-  }
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <Input label="Product name" required maxLength={200} value={values.product_name} onChange={onChange('product_name')} error={errors.product_name} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Input label="Category" required maxLength={100} value={values.category} onChange={onChange('category')} error={errors.category} />
+        <Input label="Date purchased" type="date" required value={values.date_purchased} onChange={onChange('date_purchased')} error={errors.date_purchased} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Input label="Quantity" type="number" inputMode="numeric" min="1" max="10000" step="1" required value={values.quantity} onChange={onChange('quantity')} error={errors.quantity} />
+        <MoneyInput label="Purchase price (each)" required value={values.purchase_price} onChange={onChange('purchase_price')} error={errors.purchase_price} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Select label="Status" value={values.status} onChange={onChange('status')} error={errors.status}>
+          <option value="available">Available</option>
+          <option value="sold">Sold</option>
+        </Select>
+        {values.status === 'sold' && (
+          <MoneyInput label="Sale price (each)" required value={values.sale_price} onChange={onChange('sale_price')} error={errors.sale_price} />
+        )}
+      </div>
+      <SourceFields values={values} onChange={onChange} errors={errors} />
+      {formError && <ErrorNotice>{formError}</ErrorNotice>}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" loading={saving}>{item ? 'Save changes' : 'Add item'}</Button>
+      </div>
+    </form>
+  )
+}
 
-  const remove = async (id) => {
-    await deleteInventoryItem(id)
-    load()
+function SoldForm({ item, onSold, onCancel }) {
+  const [price, setPrice] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const profit = price === '' ? null : lotProfit(price, item.purchase_price, item.quantity)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      await markSold(item.id, price)
+      onSold()
+    } catch (err) {
+      setError(fieldErrors(err).sale_price || apiError(err, 'Could not mark as sold'))
+      setSaving(false)
+    }
   }
 
   return (
-    <section>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Inventory</h2>
-        <select aria-label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-xl border border-line bg-surface text-ink min-h-11 px-3 py-1 text-sm">
-          <option value="">All</option>
-          <option value="available">Available</option>
-          <option value="sold">Sold</option>
+    <form onSubmit={submit} className="grid gap-4">
+      <p className="text-muted">
+        You paid {money(item.purchase_price)}{item.quantity > 1 ? ` each for ${item.quantity}` : ''}.
+        {item.quantity > 1 && ' This marks all of them as sold at the same price.'}
+      </p>
+      <MoneyInput label="Sold for (each)" required autoFocus value={price} onChange={(e) => setPrice(e.target.value)} />
+      {profit !== null && (
+        <p className="text-sm text-muted">
+          Profit before fees: <strong className={profit >= 0 ? 'text-profit' : 'text-loss'}>{money(profit)}</strong>
+        </p>
+      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" loading={saving}>Mark sold</Button>
+      </div>
+    </form>
+  )
+}
+
+function ItemCard({ item, onSell, onCheck, onEdit, onDelete }) {
+  const sold = item.status === 'sold'
+  const profit = item.actual_profit === null ? null : Number(item.actual_profit)
+  return (
+    <Card as="li" className="list-none">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="break-words text-lg font-semibold">{item.product_name}</h2>
+          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span>{item.category}</span>
+            <Badge tone={sold ? 'success' : 'warning'}>{sold ? 'Sold' : 'Available'}</Badge>
+            {item.quantity > 1 && <Badge>×{item.quantity}</Badge>}
+          </p>
+        </div>
+        {profit !== null && (
+          <div className="shrink-0 text-right">
+            <p className={`text-xl font-bold ${profit >= 0 ? 'text-profit' : 'text-loss'}`}>{money(profit)}</p>
+            <p className="text-xs text-muted">profit</p>
+          </div>
+        )}
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        Bought {dateShort(item.date_purchased)} for {money(item.purchase_price)}{item.quantity > 1 && ' each'}
+        {sold && ` · sold for ${money(item.sale_price)}${item.quantity > 1 ? ' each' : ''}`}
+      </p>
+      <SourceLine item={item} />
+      <div className="mt-4 flex flex-wrap gap-2">
+        {!sold && (
+          <Button onClick={onSell} aria-label={`Mark sold: ${item.product_name}`}>
+            <BadgeDollarSign className="size-4" aria-hidden="true" /> Mark sold
+          </Button>
+        )}
+        <Button variant="secondary" onClick={onCheck} aria-label={`Price check ${item.product_name}`}>
+          <Tag className="size-4" aria-hidden="true" /> Price check
+        </Button>
+        <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${item.product_name}`}>Edit</Button>
+        <Button variant="ghost" className="text-loss" onClick={onDelete} aria-label={`Delete ${item.product_name}`}>Delete</Button>
+      </div>
+    </Card>
+  )
+}
+
+export default function Inventory() {
+  const toast = useToast()
+  const [items, setItems] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [status, setStatus] = useState('')
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [ordering, setOrdering] = useState('-date_purchased')
+  const [editing, setEditing] = useState(null) // 'new' | item
+  const [selling, setSelling] = useState(null)
+  const [checking, setChecking] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 250)
+    return () => clearTimeout(t)
+  }, [search])
+
+  const load = useCallback(
+    () =>
+      listInventory({ ordering, ...(status ? { status } : {}), ...(query ? { search: query } : {}) })
+        .then((rows) => {
+          setItems(rows)
+          setLoadError('')
+        })
+        .catch((err) => setLoadError(apiError(err, 'Could not load inventory'))),
+    [ordering, status, query]
+  )
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const confirmDelete = async () => {
+    setDeleteBusy(true)
+    try {
+      await deleteInventoryItem(deleting.id)
+      toast.success('Item deleted')
+      setDeleting(null)
+      load()
+    } catch (err) {
+      toast.error(apiError(err, 'Could not delete'))
+    }
+    setDeleteBusy(false)
+  }
+
+  const filtered = Boolean(query || status)
+
+  return (
+    <div>
+      <PageHeader
+        title="Inventory"
+        subtitle="Everything you have bought to resell."
+        actions={
+          <Button onClick={() => setEditing('new')}>
+            <Plus className="size-5" aria-hidden="true" /> Add item
+          </Button>
+        }
+      />
+
+      <div role="group" aria-label="Filter by status" className="mb-3 flex gap-2">
+        {FILTERS.map(([value, label]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={status === value}
+            onClick={() => setStatus(value)}
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold transition-colors ${
+              status === value ? 'bg-primary text-on-primary' : 'border border-line bg-surface text-ink hover:bg-surface-2'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_14rem]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search inventory"
+            placeholder="Search by name or source"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-surface py-2.5 pl-11 pr-3.5 text-base text-ink placeholder:text-muted"
+          />
+        </div>
+        <select aria-label="Sort inventory" value={ordering} onChange={(e) => setOrdering(e.target.value)} className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-surface px-3.5 text-base text-ink">
+          {SORTS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
         </select>
       </div>
 
-      <form onSubmit={submit} className="mb-8 grid gap-3 rounded-2xl bg-surface p-4 shadow-card sm:grid-cols-2">
-        <input required placeholder="Product name" aria-label="Product name" value={form.product_name} onChange={set('product_name')} className={input} />
-        <input required placeholder="Category" aria-label="Category" value={form.category} onChange={set('category')} className={input} />
-        <input required type="number" step="0.01" min="0" placeholder="Purchase price" aria-label="Purchase price" value={form.purchase_price} onChange={set('purchase_price')} className={input} />
-        <input required type="date" aria-label="Date purchased" value={form.date_purchased} onChange={set('date_purchased')} className={input} />
-        <select aria-label="Status" value={form.status} onChange={set('status')} className={input}>
-          <option value="available">Available</option>
-          <option value="sold">Sold</option>
-        </select>
-        {form.status === 'sold' ? (
-          <input required type="number" step="0.01" min="0" placeholder="Sale price" aria-label="Sale price" value={form.sale_price} onChange={set('sale_price')} className={input} />
-        ) : (
-          <div />
-        )}
-        {error && <p className="text-sm text-loss sm:col-span-2">{error}</p>}
-        <div className="flex gap-2 sm:col-span-2">
-          <button className="rounded-xl bg-primary min-h-11 px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover">
-            {editingId ? 'Save changes' : 'Add item'}
-          </button>
-          {editingId && (
-            <button
-              type="button"
-              onClick={() => { setEditingId(null); setForm(EMPTY) }}
-              className="rounded-xl border border-line bg-surface text-ink min-h-11 px-4 py-2 hover:bg-surface-2"
-            >
-              Cancel
-            </button>
-          )}
+      {loadError && <ErrorNotice>{loadError}</ErrorNotice>}
+      {items === null && !loadError && (
+        <div role="status" aria-label="Loading inventory" className="space-y-3">
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
         </div>
-      </form>
-
-      {items.length === 0 ? (
-        <p className="text-muted">No inventory items yet.</p>
-      ) : (
+      )}
+      {items?.length === 0 && (
+        <EmptyState
+          icon={Package}
+          title={filtered ? 'No matches' : 'No inventory yet'}
+        >
+          {filtered ? 'Try a different filter or search.' : 'Add what you have bought, or move an item here from Research with "I bought this".'}
+        </EmptyState>
+      )}
+      {items?.length > 0 && (
         <ul className="space-y-3">
           {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between rounded-2xl bg-surface p-4 shadow-card">
-              <div>
-                <p className="font-semibold">{item.product_name}</p>
-                <p className="text-sm text-muted">
-                  {item.category} · bought {item.date_purchased} for ${item.purchase_price}
-                  {item.status === 'sold' && ` · sold for $${item.sale_price}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${item.status === 'sold' ? 'bg-primary-soft text-on-primary-soft' : 'bg-warn-soft text-on-warn-soft'}`}>
-                  {item.status}
-                </span>
-                {item.actual_profit !== null && (
-                  <span className={`font-bold ${Number(item.actual_profit) >= 0 ? 'text-profit' : 'text-loss'}`}>
-                    ${item.actual_profit}
-                  </span>
-                )}
-                <button onClick={() => edit(item)} className="text-sm text-muted underline">Edit</button>
-                <button onClick={() => remove(item.id)} className="text-sm text-loss underline">Delete</button>
-              </div>
-            </li>
+            <ItemCard
+              key={item.id}
+              item={item}
+              onSell={() => setSelling(item)}
+              onCheck={() => setChecking(item)}
+              onEdit={() => setEditing(item)}
+              onDelete={() => setDeleting(item)}
+            />
           ))}
         </ul>
       )}
-    </section>
+
+      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={editing && editing !== 'new' ? 'Edit item' : 'Add item'}>
+        {editing && (
+          <ItemForm
+            item={editing === 'new' ? null : editing}
+            onCancel={() => setEditing(null)}
+            onSaved={(wasEdit) => {
+              toast.success(wasEdit ? 'Item updated' : 'Item added')
+              setEditing(null)
+              load()
+            }}
+          />
+        )}
+      </Modal>
+
+      <Modal open={Boolean(selling)} onClose={() => setSelling(null)} title="Mark sold">
+        {selling && (
+          <SoldForm
+            item={selling}
+            onCancel={() => setSelling(null)}
+            onSold={() => {
+              toast.success(`${selling.product_name} marked as sold`)
+              setSelling(null)
+              load()
+            }}
+          />
+        )}
+      </Modal>
+
+      <PriceCheck
+        open={Boolean(checking)}
+        onClose={() => setChecking(null)}
+        name={checking?.product_name}
+        unitCost={checking?.purchase_price}
+        quantity={checking?.quantity}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title="Delete this item?"
+        message={deleting ? `"${deleting.product_name}" will be removed from your inventory.` : ''}
+        confirmLabel="Delete"
+        danger
+        loading={deleteBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
+    </div>
   )
 }

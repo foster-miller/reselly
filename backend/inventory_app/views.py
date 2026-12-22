@@ -12,7 +12,7 @@ from .models import InventoryItem
 from .serializers import InventoryItemSerializer
 
 ORDERING_FIELDS = [
-  'id', 'product_name', 'category', 'purchase_price', 'date_purchased', 'status', 'sale_price'
+  'id', 'product_name', 'category', 'quantity', 'source', 'purchase_price', 'date_purchased', 'status', 'sale_price'
 ]
 
 
@@ -75,22 +75,26 @@ def _money(value):
 
 
 class DashboardSummary(APIView):
-  """Totals for the signed-in user only: spending, revenue, realized profit, stock and best/worst flips."""
+  """Totals for the signed-in user only. Prices are per unit, so money totals multiply by quantity
+  and item counts are units (3 pairs of earbuds = 3)."""
   authentication_classes = [TokenAuthentication]
   permission_classes = [IsAuthenticated]
 
   def get(self, request):
-    items = InventoryItem.objects.filter(owner=request.user)
+    money = DecimalField(max_digits=14, decimal_places=2)
+    items = InventoryItem.objects.filter(owner=request.user).annotate(
+      cost=ExpressionWrapper(F('purchase_price') * F('quantity'), output_field=money),
+      income=ExpressionWrapper(F('sale_price') * F('quantity'), output_field=money),
+    )
     sold = items.filter(status='sold', sale_price__isnull=False)
     available = items.filter(status='available')
-    profit = ExpressionWrapper(F('sale_price') - F('purchase_price'), output_field=DecimalField(max_digits=12, decimal_places=2))
-    sold_profits = sold.annotate(profit=profit)
+    sold_profits = sold.annotate(profit=ExpressionWrapper(F('income') - F('cost'), output_field=money))
 
-    total_spent = items.aggregate(total=Sum('purchase_price'))['total']
-    revenue = sold.aggregate(total=Sum('sale_price'))['total']
-    sold_cost = sold.aggregate(total=Sum('purchase_price'))['total']
+    total_spent = items.aggregate(total=Sum('cost'))['total']
+    revenue = sold.aggregate(total=Sum('income'))['total']
+    sold_cost = sold.aggregate(total=Sum('cost'))['total']
     realized_profit = (revenue or Decimal('0')) - (sold_cost or Decimal('0'))
-    sold_count = sold.count()
+    sold_units = sold.aggregate(total=Sum('quantity'))['total'] or 0
 
     def flip(item):
       if item is None:
@@ -101,10 +105,10 @@ class DashboardSummary(APIView):
       'total_spent': _money(total_spent),
       'revenue': _money(revenue),
       'realized_profit': _money(realized_profit),
-      'items_sold': sold_count,
-      'items_in_stock': available.count(),
-      'stock_cost': _money(available.aggregate(total=Sum('purchase_price'))['total']),
-      'average_profit': _money(realized_profit / sold_count) if sold_count else None,
+      'items_sold': sold_units,
+      'items_in_stock': available.aggregate(total=Sum('quantity'))['total'] or 0,
+      'stock_cost': _money(available.aggregate(total=Sum('cost'))['total']),
+      'average_profit': _money(realized_profit / sold_units) if sold_units else None,
       'best_flip': flip(sold_profits.order_by('-profit', 'id').first()),
       'worst_flip': flip(sold_profits.order_by('profit', 'id').first()),
       'research_count': SavedResearch.objects.filter(owner=request.user).count(),

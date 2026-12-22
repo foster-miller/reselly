@@ -1,4 +1,5 @@
 from rest_framework.serializers import ModelSerializer, SerializerMethodField, ValidationError
+from reselly_proj.validators import web_url_only
 from .models import InventoryItem
 
 
@@ -8,16 +9,15 @@ class InventoryItemSerializer(ModelSerializer):
   class Meta:
     model = InventoryItem
     fields = [
-      'id', 'product_name', 'category', 'purchase_price', 'date_purchased',
-      'status', 'sale_price', 'actual_profit'
+      'id', 'product_name', 'category', 'quantity', 'purchase_price', 'date_purchased',
+      'source', 'source_url', 'source_address', 'status', 'sale_price', 'actual_profit'
     ]
     read_only_fields = ['id', 'actual_profit']
 
   def get_actual_profit(self, obj):
-    # Simple sale - purchase; fees and shipping are handled by market_app's profit calculator
-
+    # (sale - purchase) per unit times quantity; prices are per unit
     if obj.status == 'sold' and obj.sale_price is not None:
-      return str(obj.sale_price - obj.purchase_price)
+      return str((obj.sale_price - obj.purchase_price) * obj.quantity)
     return None
 
   def validate_purchase_price(self, value):
@@ -43,3 +43,6 @@ class InventoryItemSerializer(ModelSerializer):
         raise ValidationError({'sale_price': 'Sale price must be empty when status is available.'})
       data['sale_price'] = None
     return data
+
+  def validate_source_url(self, value):
+    return web_url_only(value)

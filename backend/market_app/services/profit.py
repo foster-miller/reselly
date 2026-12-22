@@ -24,11 +24,21 @@ def calculate_profit(purchase_price, expected_resale_price, shipping=Decimal('0'
   }
 
 
+def percentile(sorted_prices, fraction):
+  """Linear-interpolated percentile of an already sorted, non-empty list (fraction 0..1)."""
+  position = (len(sorted_prices) - 1) * fraction
+  lower = int(position)
+  upper = min(lower + 1, len(sorted_prices) - 1)
+  return sorted_prices[lower] + (sorted_prices[upper] - sorted_prices[lower]) * (position - lower)
+
+
 def price_stats(listings):
-  """Count/min/max/average/median of listing prices (None values when there are no listings)."""
+  """Count/min/max/average/median and the middle 50% (p25 to p75) of listing prices.
+  The middle 50% ignores a few unusually cheap or pricey listings (e.g. special editions).
+  Values are None when there are no listings."""
   prices = sorted(l['price'] for l in listings if l.get('price'))
   if not prices:
-    return {'count': 0, 'min': None, 'max': None, 'average': None, 'median': None}
+    return {'count': 0, 'min': None, 'max': None, 'average': None, 'median': None, 'p25': None, 'p75': None}
   mid = len(prices) // 2
   median = prices[mid] if len(prices) % 2 else (prices[mid - 1] + prices[mid]) / 2
   return {
@@ -37,4 +47,6 @@ def price_stats(listings):
     'max': round(prices[-1], 2),
     'average': round(sum(prices) / len(prices), 2),
     'median': round(median, 2),
+    'p25': round(percentile(prices, 0.25), 2),
+    'p75': round(percentile(prices, 0.75), 2),
   }
