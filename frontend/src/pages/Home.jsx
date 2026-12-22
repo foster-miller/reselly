@@ -34,7 +34,7 @@ export default function Home() {
           type="email"
           value={newEmail}
           onChange={(e) => setNewEmail(e.target.value)}
-          className="flex-1 rounded border border-slate-300 px-3 py-2"
+          className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-2"
         />
         <button className="rounded bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700">
           Update email
