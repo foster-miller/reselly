@@ -70,7 +70,7 @@ Every variable is listed in [`.env.example`](.env.example). Real keys are needed
 GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests, coverage, `pip-audit`, `npm audit`, the production build and the Playwright suite on every push and pull request to `main`.
 
 ## Deploy to AWS EC2 (HTTPS)
-1. Launch an Ubuntu EC2 instance (t3.micro works with 2 GB swap), attach an Elastic IP, and open inbound ports 22 (your IP), 80 and 443.
+1. Launch an Ubuntu EC2 instance (t3.micro works with 2 GB swap and a 20 GB disk; the default 8 GB fills up from Docker image builds), attach an Elastic IP, and open inbound ports 22 (your IP), 80 and 443.
 2. Point a domain (for example a DuckDNS subdomain) at the Elastic IP.
 3. Install Docker and git, clone this repo, and create `.env` on the server with `DEBUG=False`, a strong `SECRET_KEY` and `POSTGRES_PASSWORD`, `ALLOWED_HOSTS=<domain>`, `CSRF_TRUSTED_ORIGINS=https://<domain>`, `CORS_ALLOWED_ORIGINS=https://<domain>`.
 4. `docker compose up -d --build`, then issue the certificate (webroot challenge on port 80):
