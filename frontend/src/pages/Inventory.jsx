@@ -4,12 +4,14 @@ import { BadgeDollarSign, Package, Plus, Search, Tag } from 'lucide-react'
 import { createInventoryItem, deleteInventoryItem, listInventory, markSold, updateInventoryItem } from '../api/inventory'
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { Input, MoneyInput, Select } from '../components/Field'
+import { ListingsPanel } from '../components/Listings'
 import PriceCheck from '../components/PriceCheck'
 import SourceFields from '../components/SourceFields'
 import SourceLine from '../components/SourceLine'
 import { useToast } from '../components/Toast'
 import { Badge, Button, Card, EmptyState, ErrorNotice, PageHeader, Skeleton } from '../components/ui'
 import { apiError, dateShort, fieldErrors, money } from '../lib/format'
+import { listingProfit } from '../lib/fees'
 import { lotProfit, todayISO } from '../lib/prices'
 
 const FILTERS = [
@@ -100,16 +102,30 @@ function ItemForm({ item, onSaved, onCancel }) {
 
 function SoldForm({ item, onSold, onCancel }) {
   const [price, setPrice] = useState('')
+  const [soldOn, setSoldOn] = useState('')
+  const [chosen, setChosen] = useState(null) // the listing the sale price came from
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const listings = item.listings ?? []
   const profit = price === '' ? null : lotProfit(price, item.purchase_price, item.quantity)
+  const afterFees = chosen && price !== '' ? listingProfit({ price, feePercent: chosen.fee_percent, shipping: chosen.shipping }, item.purchase_price, item.quantity).lot : null
+
+  // Picking a listing fills in its price and site; you can still type any price afterwards
+  const useListing = (e) => {
+    const listing = listings.find((l) => String(l.id) === e.target.value) ?? null
+    setChosen(listing)
+    if (listing) {
+      setPrice(listing.price)
+      setSoldOn(listing.site)
+    }
+  }
 
   const submit = async (e) => {
     e.preventDefault()
     setSaving(true)
     setError('')
     try {
-      await markSold(item.id, price)
+      await markSold(item.id, price, soldOn)
       onSold()
     } catch (err) {
       setError(fieldErrors(err).sale_price || apiError(err, 'Could not mark as sold'))
@@ -123,10 +139,24 @@ function SoldForm({ item, onSold, onCancel }) {
         You paid {money(item.purchase_price)}{item.quantity > 1 ? ` each for ${item.quantity}` : ''}.
         {item.quantity > 1 && ' This marks all of them as sold at the same price.'}
       </p>
+      {listings.length > 0 && (
+        <Select label="Sold on one of your listings?" value={chosen ? String(chosen.id) : ''} onChange={useListing}>
+          <option value="">Other / not listed</option>
+          {listings.map((l) => (
+            <option key={l.id} value={l.id}>{l.site} at {money(l.price)}</option>
+          ))}
+        </Select>
+      )}
       <MoneyInput label="Sold for (each)" required autoFocus value={price} onChange={(e) => setPrice(e.target.value)} />
+      <Input label="Sold on (optional)" maxLength={100} placeholder="e.g. Facebook Marketplace" value={soldOn} onChange={(e) => setSoldOn(e.target.value)} />
       {profit !== null && (
         <p className="text-sm text-muted">
           Profit before fees: <strong className={profit >= 0 ? 'text-profit' : 'text-loss'}>{money(profit)}</strong>
+          {afterFees !== null && (
+            <>
+              {' '}· after {chosen.site}'s {Number(chosen.fee_percent)}% fee: <strong className={afterFees >= 0 ? 'text-profit' : 'text-loss'}>{money(afterFees)}</strong>
+            </>
+          )}
         </p>
       )}
       {error && <ErrorNotice>{error}</ErrorNotice>}
@@ -138,7 +168,7 @@ function SoldForm({ item, onSold, onCancel }) {
   )
 }
 
-function ItemCard({ item, onSell, onCheck, onEdit, onDelete }) {
+function ItemCard({ item, onSell, onCheck, onEdit, onDelete, onChanged }) {
   const sold = item.status === 'sold'
   const profit = item.actual_profit === null ? null : Number(item.actual_profit)
   return (
@@ -162,9 +192,10 @@ function ItemCard({ item, onSell, onCheck, onEdit, onDelete }) {
       </div>
       <p className="mt-2 text-sm text-muted">
         Bought {dateShort(item.date_purchased)} for {money(item.purchase_price)}{item.quantity > 1 && ' each'}
-        {sold && ` · sold for ${money(item.sale_price)}${item.quantity > 1 ? ' each' : ''}`}
+        {sold && ` · sold for ${money(item.sale_price)}${item.quantity > 1 ? ' each' : ''}${item.sold_on ? ` on ${item.sold_on}` : ''}`}
       </p>
       <SourceLine item={item} />
+      {!sold && <ListingsPanel item={item} onChanged={onChanged} />}
       <div className="mt-4 flex flex-wrap gap-2">
         {!sold && (
           <Button onClick={onSell} aria-label={`Mark sold: ${item.product_name}`}>
@@ -307,6 +338,7 @@ export default function Inventory() {
               onCheck={() => setChecking(item)}
               onEdit={() => setEditing(item)}
               onDelete={() => setDeleting(item)}
+              onChanged={load}
             />
           ))}
         </ul>

@@ -68,8 +68,18 @@ for (const theme of ['light', 'dark']) {
       await goTo(page, 'Inventory')
       await expect(page.getByRole('main').getByRole('heading', { name: /^AirPods Pro with/ })).toBeVisible()
       await check(page)
+      // Listings on the card (long names must wrap) and their form sheet
+      await page.getByRole('button', { name: /^Add listing for/ }).click()
+      const listing = page.getByRole('dialog', { name: 'Add listing' })
+      await listing.getByLabel('Where is it listed?').fill('A marketplace with a very long name that has to wrap on a phone screen')
+      await listing.getByLabel('Listed price (each)').fill('99')
+      await listing.getByLabel('Link (optional)').fill('https://example.com/a/very/long/path/to/a/listing/page/that/keeps/going/and/going/1234567890')
+      await check(page) // the listing form sheet
+      await listing.getByRole('button', { name: 'Add listing' }).click()
+      await expect(page.getByText(/Best:/)).toBeVisible()
+      await check(page) // a card with a listing
       await page.getByRole('button', { name: /^Mark sold/ }).click()
-      await check(page) // the mark sold sheet
+      await check(page) // the mark sold sheet, with the listing choice
       await page.getByRole('button', { name: 'Close' }).click()
       await goTo(page, 'Dashboard')
       await expect(page.getByRole('heading', { name: 'In stock' })).toBeVisible()
