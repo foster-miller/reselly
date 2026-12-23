@@ -13,6 +13,7 @@ Before buying, you search a product (or scan its barcode) and see what it recent
 - **Saved Research (CRUD):** product name, optional details (edition, model, color, size), category, condition, quantity, buy and resale price per unit, estimated profit, and where it was found (store or marketplace name, optional link and address). Search and sort.
 - **I bought this:** moves a research entry into inventory (the research entry is removed) with the price you actually paid.
 - **Inventory (CRUD):** the same fields plus purchase date, status (Available or Sold), sale price and actual profit. Prices are per unit; profit and totals multiply by quantity.
+- **Listings per inventory item:** list one item on several sites (for example Facebook Marketplace and eBay). Each listing has its own price, marketplace fee percent (typical fees fill in from the site name, and you can edit them; local-pickup sites are 0%) and optional shipping, and shows the potential profit after that site's fee. The card highlights the best listing, and "Mark sold" can pre-fill the sale price and site from a listing.
 - **Market page:** search by name plus details, or look up a barcode by typing it or scanning it with the phone camera (decoded in the browser). Sold and active listings with price stats, a suggested listing range (the middle half of recent sold prices), a Live or Sample data badge, recent searches you can tap to run again, a profit estimate, and "Save to research".
 - **Comp filtering:** untick listings that are not real comparables, or add "must include" and "exclude" words. Counts and prices update instantly.
 - **Price Check** on any research or inventory item: what it sold for lately and a suggested range, with the same filters.
@@ -63,7 +64,9 @@ Everything is under `/api/v1/` and uses token auth (`Authorization: Token <key>`
 | GET, PUT, PATCH, DELETE | `research/<id>/` | One saved research |
 | POST | `research/<id>/buy/` | "I bought this": moves the entry into inventory |
 | GET, POST | `inventory/` | List (`?status=`, `?category=`) or create |
-| GET, PUT, PATCH, DELETE | `inventory/<id>/` | One inventory item |
+| GET, PUT, PATCH, DELETE | `inventory/<id>/` | One inventory item (includes its `listings`) |
+| GET, POST | `inventory/<id>/listings/` | Where an item is listed: site, price, `fee_percent`, shipping, link; the response adds `fee_amount`, `profit_each` and `potential_profit` |
+| GET, PUT, PATCH, DELETE | `inventory/<id>/listings/<listing_id>/` | One listing |
 | GET | `dashboard/` | Totals, best and worst flip, recent research, in-stock items |
 | GET | `market/search/?q=` | Sold and active listings with price stats |
 | GET | `market/listings/active/?q=` | Active listings (eBay) |
@@ -77,7 +80,7 @@ Everything is under `/api/v1/` and uses token auth (`Authorization: Token <key>`
 ## Testing and CI
 | What | Command |
 |---|---|
-| Backend tests + coverage gate (122 tests) | `docker compose exec backend pytest -q` |
+| Backend tests + coverage gate (135 tests) | `docker compose exec backend pytest -q` |
 | Backend lint | `ruff check backend` (dev tools: `pip install -r backend/requirements-dev.txt`) |
 | Frontend lint, unit tests (Vitest), build | `cd frontend && npm run lint && npm run test && npm run build` |
 | End-to-end (Playwright, including axe accessibility checks on every page in light and dark mode; stack must be running) | `cd frontend && npx playwright install chromium && npm run test:e2e` |

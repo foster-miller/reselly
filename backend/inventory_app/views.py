@@ -8,8 +8,8 @@ from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated
 from reselly_proj.listing_query import search_and_order
 from research_app.models import SavedResearch
-from .models import InventoryItem
-from .serializers import InventoryItemSerializer
+from .models import InventoryItem, InventoryListing
+from .serializers import InventoryItemSerializer, InventoryListingSerializer
 
 RECENT_LIMIT = 5  # rows shown in the dashboard's recent research and in-stock lists
 
@@ -23,7 +23,7 @@ class AllInventory(APIView):
   permission_classes = [IsAuthenticated]
 
   def get(self, request):
-    items = InventoryItem.objects.filter(owner=request.user)
+    items = InventoryItem.objects.filter(owner=request.user).prefetch_related('listings')
     item_status = request.query_params.get('status')
     if item_status:
       items = items.filter(status__iexact=item_status)
@@ -69,6 +69,59 @@ class AnInventoryItem(APIView):
   def delete(self, request, item_id):
     item = get_object_or_404(InventoryItem, id=item_id, owner=request.user)
     item.delete()
+    return Response(status=s.HTTP_204_NO_CONTENT)
+
+
+class AllListings(APIView):
+  """Listings of one inventory item (where it is for sale, with that site's fee)."""
+  authentication_classes = [TokenAuthentication]
+  permission_classes = [IsAuthenticated]
+
+  def get(self, request, item_id):
+    item = get_object_or_404(InventoryItem, id=item_id, owner=request.user)
+    listings = item.listings.filter(owner=request.user)  # via the item, so each listing reuses it (no extra query per row)
+    return Response(InventoryListingSerializer(listings, many=True).data, status=s.HTTP_200_OK)
+
+  def post(self, request, item_id):
+    item = get_object_or_404(InventoryItem, id=item_id, owner=request.user)
+    if item.listings.count() >= InventoryListing.MAX_PER_ITEM:
+      return Response(
+        {'detail': f'An item can have at most {InventoryListing.MAX_PER_ITEM} listings.'},
+        status=s.HTTP_400_BAD_REQUEST
+      )
+    serializer = InventoryListingSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save(item=item, owner=request.user)
+    return Response(serializer.data, status=s.HTTP_201_CREATED)
+
+
+class AListing(APIView):
+  authentication_classes = [TokenAuthentication]
+  permission_classes = [IsAuthenticated]
+
+  def _get(self, request, item_id, listing_id):
+    item = get_object_or_404(InventoryItem, id=item_id, owner=request.user)
+    return get_object_or_404(InventoryListing, id=listing_id, item=item, owner=request.user)
+
+  def get(self, request, item_id, listing_id):
+    listing = self._get(request, item_id, listing_id)
+    return Response(InventoryListingSerializer(listing).data, status=s.HTTP_200_OK)
+
+  def put(self, request, item_id, listing_id):
+    return self._update(request, item_id, listing_id, partial=False)
+
+  def patch(self, request, item_id, listing_id):
+    return self._update(request, item_id, listing_id, partial=True)
+
+  def _update(self, request, item_id, listing_id, partial):
+    listing = self._get(request, item_id, listing_id)
+    serializer = InventoryListingSerializer(listing, data=request.data, partial=partial)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=s.HTTP_200_OK)
+
+  def delete(self, request, item_id, listing_id):
+    self._get(request, item_id, listing_id).delete()
     return Response(status=s.HTTP_204_NO_CONTENT)
 
 
