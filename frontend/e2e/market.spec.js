@@ -98,8 +98,13 @@ test('profit drawer, then save to research with quantity, source and details', a
   await drawer.getByLabel('Purchase price (each)').fill('40')
   await drawer.getByLabel('Quantity').fill('2')
   await drawer.getByRole('button', { name: 'Calculate' }).click()
-  await expect(drawer.getByText(/Profit each/)).toBeVisible()
-  await expect(drawer.getByText(/All 2/)).toBeVisible()
+  // Resale 120, buy 40, no shipping: 80 each without fees; with the default 13.25% fee (15.90) it is 64.10
+  const noFees = drawer.locator('div', { has: page.getByRole('heading', { name: 'Without marketplace fees' }) }).last()
+  const withFees = drawer.locator('div', { has: page.getByRole('heading', { name: 'With marketplace fees' }) }).last()
+  await expect(noFees.getByText('$80.00', { exact: true }).first()).toBeVisible()
+  await expect(noFees.getByText('$160.00')).toBeVisible() // all 2
+  await expect(withFees.getByText('$64.10')).toBeVisible()
+  await expect(withFees.getByText('$128.20')).toBeVisible()
   await drawer.getByRole('button', { name: 'Save to research' }).click()
 
   const sheet = page.getByRole('dialog', { name: 'Save to research' })

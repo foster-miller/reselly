@@ -39,6 +39,28 @@ function StatLine({ title, section }) {
   )
 }
 
+// One profit result card: profit each, ROI and the whole lot
+function ProfitOutcome({ title, hint, outcome, quantity, showFees = false }) {
+  const each = Number(outcome.estimated_profit)
+  const tone = each >= 0 ? 'text-profit' : 'text-loss'
+  return (
+    <div className="rounded-2xl bg-surface-2 p-4">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <p className="text-xs text-muted">{hint}</p>
+      {showFees && <p className="mt-1 text-sm text-muted">Fees: {money(outcome.fees)} each</p>}
+      <p className="mt-1 text-lg font-bold">
+        Profit each: <span className={tone}>{money(each)}</span>
+        {outcome.roi_percent && <span className="text-sm font-normal text-muted"> · ROI {outcome.roi_percent}%</span>}
+      </p>
+      {quantity > 1 && (
+        <p className="mt-1 text-sm">
+          All {quantity}: <span className={`font-semibold ${tone}`}>{money(each * quantity)}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
 // Profit drawer: per-unit economics for the suggested resale price, then the whole lot
 function ProfitSheet({ open, onClose, resale, setResale, purchase, setPurchase, shipping, setShipping, quantity, setQuantity, onSave }) {
   const [result, setResult] = useState(null)
@@ -50,7 +72,10 @@ function ProfitSheet({ open, onClose, resale, setResale, purchase, setPurchase, 
     setError('')
     setLoading(true)
     try {
-      setResult(await calculateProfit({ purchase_price: purchase, expected_resale_price: resale, shipping: shipping || 0 }))
+      const base = { purchase_price: purchase, expected_resale_price: resale, shipping: shipping || 0 }
+      // Same numbers twice: with the usual marketplace fee, and with no fee (local pickup, e.g. Facebook Marketplace)
+      const [withFees, noFees] = await Promise.all([calculateProfit(base), calculateProfit({ ...base, fee_rate: 0 })])
+      setResult({ withFees, noFees })
     } catch (err) {
       setResult(null)
       setError(apiError(err, 'Could not calculate profit'))
@@ -59,7 +84,7 @@ function ProfitSheet({ open, onClose, resale, setResale, purchase, setPurchase, 
     }
   }
 
-  const each = result ? Number(result.estimated_profit) : null
+  const qty = Number(quantity) || 1
   return (
     <Modal open={open} onClose={onClose} title="Estimate profit">
       <form onSubmit={calculate} className="grid gap-4">
@@ -75,17 +100,20 @@ function ProfitSheet({ open, onClose, resale, setResale, purchase, setPurchase, 
         </Button>
       </form>
       {result && (
-        <div className="mt-4 rounded-2xl bg-surface-2 p-4" aria-live="polite">
-          <p className="text-sm text-muted">Marketplace fees (about {(Number(result.fee_rate) * 100).toFixed(2)}%): {money(result.fees)} each</p>
-          <p className="mt-1 text-lg font-bold">
-            Profit each: <span className={each >= 0 ? 'text-profit' : 'text-loss'}>{money(each)}</span>
-            {result.roi_percent && <span className="text-sm font-normal text-muted"> · ROI {result.roi_percent}%</span>}
-          </p>
-          {Number(quantity) > 1 && (
-            <p className="mt-1 text-sm">
-              All {quantity}: <span className={`font-semibold ${each >= 0 ? 'text-profit' : 'text-loss'}`}>{money(each * Number(quantity))}</span>
-            </p>
-          )}
+        <div className="mt-4 grid gap-3" aria-live="polite">
+          <ProfitOutcome
+            title="Without marketplace fees"
+            hint="Local pickup, cash or no-fee sites such as Facebook Marketplace"
+            outcome={result.noFees}
+            quantity={qty}
+          />
+          <ProfitOutcome
+            title="With marketplace fees"
+            hint={`Fees about ${(Number(result.withFees.fee_rate) * 100).toFixed(2)}% of the sale price, like eBay`}
+            outcome={result.withFees}
+            quantity={qty}
+            showFees
+          />
         </div>
       )}
       <Button variant="secondary" className="mt-4 w-full" onClick={onSave}>
