@@ -7,6 +7,7 @@ from django.core.cache import cache
 from . import mock
 from .cache import cached, TTL_ACTIVE
 from .errors import MarketError
+from .urls import safe_web_url
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +50,8 @@ def _normalize(item):
     'price': float(price.get('value', 0)),
     'currency': price.get('currency', 'USD'),
     'condition': item.get('condition'),
-    'url': item.get('itemWebUrl'),
-    'image': (item.get('image') or {}).get('imageUrl'),
+    'url': safe_web_url(item.get('itemWebUrl')),
+    'image': safe_web_url((item.get('image') or {}).get('imageUrl')),
     'sold_date': None,
   }
 

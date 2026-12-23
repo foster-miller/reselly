@@ -4,6 +4,8 @@ import { Button } from './ui'
 import { Input } from './Field'
 
 // "Must include" / "Exclude" word boxes (comma separated). `filters` is {excluded, must, not}.
+const isWebUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url)
+
 export function WordFilters({ filters, onChange }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -48,9 +50,13 @@ export function CompList({ title, section, filters, onChange, limit }) {
                 aria-label={`Use this listing: ${l.title}`}
               />
             </label>
-            <a href={l.url} target="_blank" rel="noopener noreferrer" className={`min-w-0 flex-1 truncate text-primary hover:underline ${l.kept ? '' : 'line-through'}`}>
-              {l.title}
-            </a>
+            {isWebUrl(l.url) ? (
+              <a href={l.url} target="_blank" rel="noopener noreferrer" className={`min-w-0 flex-1 truncate text-primary hover:underline ${l.kept ? '' : 'line-through'}`}>
+                {l.title}
+              </a>
+            ) : (
+              <span className={`min-w-0 flex-1 truncate ${l.kept ? '' : 'line-through'}`}>{l.title}</span>
+            )}
             <span className="shrink-0 py-2 font-medium">
               {money(l.price)}
               {l.sold_date ? <span className="text-muted"> · {l.sold_date}</span> : null}

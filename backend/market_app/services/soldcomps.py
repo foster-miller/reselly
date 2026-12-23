@@ -10,6 +10,7 @@ from django.conf import settings
 from . import mock
 from .cache import cached, TTL_SOLD
 from .errors import MarketError
+from .urls import safe_web_url
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +25,8 @@ def _normalize(item):
     'price': float(item['soldPrice']),
     'currency': item.get('soldCurrency') or 'USD',
     'condition': item.get('condition'),
-    'url': item.get('url'),
-    'image': item.get('thumbnailUrl'),
+    'url': safe_web_url(item.get('url')),
+    'image': safe_web_url(item.get('thumbnailUrl')),
     'sold_date': item.get('endedAt'),
   }
 
